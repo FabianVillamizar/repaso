@@ -130,9 +130,15 @@
       return e === 'listo' || e === 'aprendiendo';
     }).sort(function (a, b) { return (niv[a.id] - niv[b.id]) || (a.orden - b.orden); });
     var out = [];
-    temas.forEach(function (t) {
-      m.tarjetas.forEach(function (c) { if (c.tema === t.id && !d.tarjetas[c.clave].card) out.push(c.clave); });
-    });
+    if (m.mapa === 'grupos') {
+      // en un mapa por grupos se respeta el orden del archivo, que ya alterna continentes y tipos de tarjeta
+      var vale = {}; temas.forEach(function (t) { vale[t.id] = 1; });
+      m.tarjetas.forEach(function (c) { if (vale[c.tema] && !d.tarjetas[c.clave].card) out.push(c.clave); });
+    } else {
+      temas.forEach(function (t) {
+        m.tarjetas.forEach(function (c) { if (c.tema === t.id && !d.tarjetas[c.clave].card) out.push(c.clave); });
+      });
+    }
     if (m.mapa !== 'grupos' || soloTema) return out;
     /* En un mapa por grupos las líneas de estudio, como motos y el libro, avanzan a la vez: se alternan tarjeta a tarjeta. */
     var lineaDe = {}; m.temas.forEach(function (t) { lineaDe[t.id] = t.linea || t.grupo || ''; });

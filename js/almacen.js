@@ -10,6 +10,13 @@ Repaso.mazo = function (m) {
   m.tarjetas.forEach(function (c) { c.mazo = m.id; c.clave = m.id + ':' + c.id; });
   Repaso.mazos.push(m);
 };
+/* Suma temas y tarjetas a un mazo ya registrado, como las de imagen, audio y mapa de Cultura general. */
+Repaso.ampliar = function (id, extra) {
+  var m = Repaso.mazos.find(function (x) { return x.id === id; });
+  var n = m.temas.length;
+  extra.temas.forEach(function (t, i) { t.orden = n + i; t.mazo = id; m.temas.push(t); });
+  extra.tarjetas.forEach(function (c) { c.mazo = id; c.clave = id + ':' + c.id; m.tarjetas.push(c); });
+};
 
 (function () {
   var CLAVE_EV = 'repaso.eventos', CLAVE_AJ = 'repaso.ajustes';
