@@ -122,6 +122,12 @@ h1, h2, p { margin: 0; }
 .lista-temas { display: none; flex-direction: column; gap: 10px; padding: 0 16px; width: 100%; }
 .lista-temas .nodo { position: relative; width: 100%; height: auto; min-height: 72px; }
 
+.grupos { display: flex; flex-direction: column; gap: 28px; padding: 0 24px; width: 100%; }
+.grupo { display: flex; flex-direction: column; gap: 12px; }
+.grupo-nodos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.grupo-nodos .nodo { position: relative; width: auto; height: auto; min-height: 80px; }
+.grupo-nodos .nodo.listo { box-shadow: none; }
+
 /* ── Detalle de tema ── */
 .velo { position: fixed; inset: 0; background: rgba(31,36,33,.18); z-index: 20; }
 .panel { position: fixed; top: 0; right: 0; bottom: 0; width: 100%; max-width: 480px; background: var(--tarjeta); border-left: 1px solid var(--borde); box-shadow: -12px 0 32px rgba(31,36,33,.1); display: flex; flex-direction: column; z-index: 21; }
@@ -264,6 +270,7 @@ textarea.resp:focus { border-color: var(--acento); box-shadow: 0 0 0 4px rgba(31
   .mapa-cab h1 { font-size: 26px; }
   .camino-caja { padding: 16px 0; }
   .camino { display: none; }
+  .grupos { padding: 0 16px; }
   .lista-temas { display: flex; }
   .barra-fija > div { padding: 12px 20px; justify-content: space-between; }
   .barra-fija .btn { flex: 1; justify-content: center; }

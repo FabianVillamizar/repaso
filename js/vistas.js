@@ -170,7 +170,7 @@
     if (!m.tarjetas.length) {
       cuerpo = '<div class="caja" style="padding:32px;max-width:640px"><p style="font-size:16px;line-height:1.6">Este mazo todavía no tiene tarjetas. Se escriben en <code>mazos/' + esc(m.id) + '.js</code> con el mismo formato del mazo SENA, y el mapa aparece solo.</p></div>';
     } else {
-      cuerpo = '<div class="columnas"><section class="caja camino-caja" aria-label="Camino de temas">' + camino(m, d) + listaTemas(m, d) + '</section>' + ladoMapa(m, r) + '</div>';
+      cuerpo = '<div class="columnas"><section class="caja camino-caja" aria-label="' + (m.mapa === 'grupos' ? 'Temas por grupo' : 'Camino de temas') + '">' + (m.mapa === 'grupos' ? grupos(m, d) : camino(m, d) + listaTemas(m, d)) + '</section>' + ladoMapa(m, r) + '</div>';
     }
     var html = cabecera('mazos') + '<main class="pagina mapa-pag">' +
       '<div class="mapa-cab">' + (m.tarjetas.length ? anillo(r.dominio, 72, 6) : anillo(0, 72, 6, true)) + '<div class="txt"><a class="migas" href="#/">Inicio / Mazos</a><h1>' + esc(m.nombre) + '</h1>' +
@@ -248,6 +248,18 @@
     return '<div class="camino" style="width:' + P.W + 'px;height:' + P.H + 'px">' + svg + nodos + '</div>';
   }
 
+  /* Mazos sin camino: los temas van en grupos, todos abiertos, en el orden de la fuente. */
+  function grupos(m, d) {
+    var gs = [], por = {};
+    m.temas.forEach(function (t) { var g = t.grupo || 'Temas'; if (!por[g]) { por[g] = []; gs.push(g); } por[g].push(t); });
+    return '<div class="grupos">' + gs.map(function (g) {
+      return '<div class="grupo"><h2 class="rotulo">' + esc(g) + '</h2><div class="grupo-nodos">' + por[g].map(function (t) {
+        var x = d.temas[m.id + ':' + t.id];
+        return '<a class="nodo ' + x.estado + '" href="#/mazo/' + m.id + '/tema/' + t.id + '" aria-label="' + esc(etiquetaNodo(x)) + '"><span class="t">' + esc(t.nombre) + '</span>' + contenidoNodo(x) + '</a>';
+      }).join('') + '</div></div>';
+    }).join('') + '</div>';
+  }
+
   /* En el celular el camino se vuelve una lista en el mismo orden. */
   function listaTemas(m, d) {
     var niv = M.niveles(m);
@@ -260,7 +272,7 @@
   function ladoMapa(m, r) {
     var s = r.siguiente, sig;
     if (s) {
-      var desc = s.estado === 'listo' ? (s.pide.length ? 'Ya tienes la base. Lo aprendes después de los repasos de hoy.' : 'Es el punto de partida del mazo. Arranca con Continuar.') : 'Llevas ' + s.vistas + ' de ' + s.total + ' tarjetas vistas. Sigue con Continuar.';
+      var desc = s.estado === 'listo' ? (m.mapa === 'grupos' ? 'Sigue el orden del libro. Arranca con Continuar o escoge otro tema del mapa.' : s.pide.length ? 'Ya tienes la base. Lo aprendes después de los repasos de hoy.' : 'Es el punto de partida del mazo. Arranca con Continuar.') : 'Llevas ' + s.vistas + ' de ' + s.total + ' tarjetas vistas. Sigue con Continuar.';
       sig = '<div class="sig-paso"><span class="r">Siguiente paso</span><span class="n">' + esc(s.tema.nombre) + '</span><span class="d">' + desc + '</span><a href="#/mazo/' + m.id + '/tema/' + s.tema.id + '" style="align-self:flex-start;font-size:14px;font-weight:600">Ver el tema</a></div>';
     } else {
       sig = '<div class="sig-paso"><span class="r">Siguiente paso</span><span class="d">' + (r.dominados === m.temas.length ? 'Dominaste todos los temas. Solo quedan los repasos.' : 'Lo que sigue se abre cuando te salga bien el 80 % del tema anterior.') + '</span></div>';
@@ -269,7 +281,7 @@
       return '<a href="#/mazo/' + m.id + '/tema/' + x.tema.id + '" style="font-size:14px">' + esc(x.tema.nombre) + ' · ' + pct(x.recuerdo) + '</a>';
     }).join('') + '</div>' : '';
     return '<aside class="lado">' + sig + ox + '<div class="caja leyenda"><span class="rotulo" style="margin:0;font-size:12px">Leyenda</span>' +
-      '<div class="ley"><i style="background:#EFEAE0;border:1px dashed #C9BFAD">' + I.candado(10) + '</i>Por abrir · se puede abrir con aviso</div>' +
+      (m.mapa === 'grupos' ? '' : '<div class="ley"><i style="background:#EFEAE0;border:1px dashed #C9BFAD">' + I.candado(10) + '</i>Por abrir · se puede abrir con aviso</div>') +
       '<div class="ley"><i style="background:#FFFDF8;border:2px solid #1F5C66;box-shadow:0 0 0 3px rgba(31,92,102,.13)"></i>Listo para aprender</div>' +
       '<div class="ley"><i style="background:#FFFDF8;border:1px solid #D9D1C2">' + aro(0.66, null, 12) + '</i>Aprendiendo</div>' +
       '<div class="ley"><i style="background:#1F5C66"></i>Dominado · aguanta 21 días o más</div>' +
@@ -309,7 +321,7 @@
     return '<div class="velo"></div><aside class="panel" role="dialog" aria-modal="true" aria-labelledby="tema-titulo"><div class="panel-cuerpo">' +
       '<div style="display:flex;align-items:center;justify-content:space-between"><span class="suave" style="font-size:13px">' + esc(m.corto || m.nombre) + ' · tema ' + (t.orden + 1) + ' de ' + m.temas.length + '</span><button type="button" class="cerrar" id="cerrar-panel" aria-label="Cerrar"><kbd>Esc</kbd>' + I.x(14, null, 2.4) + '</button></div>' +
       '<div style="display:flex;flex-direction:column;gap:10px"><h2 id="tema-titulo">' + esc(t.nombre) + '</h2><span class="chip-estado ' + x.estado + '">' + (x.estado === 'oxidandose' ? I.ciclo(12) : x.estado === 'porAbrir' ? I.candado(12) : '') + NOMBRE_ESTADO[x.estado] + '</span><p style="font-size:15px;line-height:1.5;color:#3B3F3A">' + esc(t.desc) + '</p></div>' +
-      caja + '<div class="pide-abre"><div><span class="rotulo" style="font-size:12px;margin:0">Pide</span>' + pide + '</div><div><span class="rotulo" style="font-size:12px;margin:0">Abre</span>' + abre + '</div></div>' +
+      caja + (m.mapa === 'grupos' ? (t.grupo ? '<p class="suave" style="font-size:13px">' + esc(t.grupo) + (t.fuente ? ' · ' + esc(t.fuente) : '') + '</p>' : '') : '<div class="pide-abre"><div><span class="rotulo" style="font-size:12px;margin:0">Pide</span>' + pide + '</div><div><span class="rotulo" style="font-size:12px;margin:0">Abre</span>' + abre + '</div></div>') +
       '<div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px"><span class="rotulo" style="font-size:12px;margin:0">Tarjetas · ' + x.total + '</span><span class="suave" style="font-size:12px">Qué tan firme está</span></div>' + filas + '</div>' +
       '</div><div class="panel-pie">' + pie + '</div></aside>';
   }
@@ -514,7 +526,8 @@
     return ideas.map(function (idea) {
       // cada raíz debe aparecer al inicio de una palabra; las que empiezan con ! descartan la idea
       var raices = idea[1].split('|').map(norm).filter(Boolean);
-      var hay = function (r) { return new RegExp('(^|[^a-z0-9])' + r.replace(/[.*+?^${}()[\]\\]/g, '\\$&')).test(n); };
+      // una raíz que termina en espacio pide la palabra completa: 'gas ' acepta "gas" y "gas." pero no "gasolina"
+      var hay = function (r) { var entera = / $/.test(r); r = r.trim(); return new RegExp('(^|[^a-z0-9])' + r.replace(/[.*+?^${}()[\]\\]/g, '\\$&') + (entera ? '(?![a-z0-9])' : '')).test(n); };
       var si = raices.filter(function (r) { return r[0] !== '!'; }), no = raices.filter(function (r) { return r[0] === '!'; }).map(function (r) { return r.slice(1); });
       return { nombre: idea[0], ok: si.some(hay) && !no.some(hay) };
     });

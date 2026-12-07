@@ -133,7 +133,15 @@
     temas.forEach(function (t) {
       m.tarjetas.forEach(function (c) { if (c.tema === t.id && !d.tarjetas[c.clave].card) out.push(c.clave); });
     });
-    return out;
+    if (m.mapa !== 'grupos' || soloTema) return out;
+    /* En un mapa por grupos las líneas de estudio, como motos y el libro, avanzan a la vez: se alternan tarjeta a tarjeta. */
+    var lineaDe = {}; m.temas.forEach(function (t) { lineaDe[t.id] = t.linea || t.grupo || ''; });
+    var temaDe = {}; m.tarjetas.forEach(function (c) { temaDe[c.clave] = c.tema; });
+    var filas = [], por = {};
+    out.forEach(function (k) { var l = lineaDe[temaDe[k]]; if (!por[l]) { por[l] = []; filas.push(por[l]); } por[l].push(k); });
+    var mezcla = [];
+    for (var i = 0; mezcla.length < out.length; i++) filas.forEach(function (f) { if (i < f.length) mezcla.push(f[i]); });
+    return mezcla;
   }
 
   function vencidasDe(mazos, d, soloTema) {
