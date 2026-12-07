@@ -1,0 +1,3 @@
+Fraunces (The Fraunces Project Authors) e Inter (The Inter Project Authors), bajadas de Google Fonts.
+Ambas con licencia SIL Open Font License 1.1: https://openfontlicense.org
+Solo se incluye el subconjunto latino de cada familia (fuente variable, pesos 400 a 600).
