@@ -1099,7 +1099,7 @@ Repaso.mazo({
       o: ['1528 Equipo de computación', '5105 Gastos de personal', '1435 Mercancías', '5120 Arrendamientos'],
       r: 'Equipo de computación, grupo 15. Se acredita Caja.',
       v: ['Es un **activo** que se usará varios años.',
-          'Su costo pasa al gasto poco a poco por **depreciación**. Los equipos de menos de 50 UVT se pueden llevar directo al gasto.',
+          'Su costo pasa al gasto poco a poco por **depreciación**. Por política, muchas empresas llevan al gasto los equipos de menos de 50 UVT, $2.618.700 en 2026.',
           'Solo sería mercancía, **1435**, si el negocio vendiera computadores.'],
       e: 'Llevar el computador completo al gasto del mes.',
       f: 'Guía SENA §1.10',

@@ -3076,7 +3076,7 @@ Repaso.mazo({
       o: ['Ruinas de una ciudad de piedra sin mortero', 'Una mezquita de barro junto al río Níger', 'Un templo excavado en la roca en Etiopía', 'Un puerto swahili en la costa del Índico'],
       r: 'Las ruinas de una gran ciudad de granito sin argamasa, levantada desde hacia 1100.',
       v: ['Su riqueza venía del **oro** y del comercio con la costa del Índico.',
-          'Su muro mayor alcanza unos **10 metros**.',
+          'Su muro mayor llega hasta unos **11 metros** de alto.',
           'El país tomó su nombre, y un ave de piedra de allí está en su **bandera**.'],
       e: 'Creer que fue obra de extranjeros. La construyeron los antepasados de los shona.',
       f: '1 kilo de cultura general, p. 891-892',
