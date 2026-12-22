@@ -24,7 +24,7 @@
     if (cache.firma === firma) return cache.datos;
 
     var porClave = {}, abiertos = {};
-    R.mazos.forEach(function (m) { m.tarjetas.forEach(function (c) { porClave[c.clave] = { def: c, card: null, n: 0, dias: {}, ultG: 0, firme: false, fueFirme: false, firmeEn: 0, primerT: 0, ultT: 0 }; }); });
+    R.mazos.forEach(function (m) { m.tarjetas.forEach(function (c) { porClave[c.clave] = { def: c, card: null, n: 0, dias: {}, ultG: 0, firme: false, fueFirme: false, firmeEn: 0, primerT: 0, ultT: 0, bien: 0, ultX: null }; }); });
     var orden = ev.slice().sort(function (a, b) { return a.t - b.t; });
     orden.forEach(function (e) {
       if (e.k === 'a') { abiertos[e.tema] = 1; return; }
@@ -34,7 +34,8 @@
       var fecha = new Date(e.t);
       if (!s.card) { s.card = FSRS.createEmptyCard(fecha); s.primerT = e.t; }
       s.card = f.next(s.card, fecha, e.g).card;
-      s.n++; s.ultG = e.g; s.ultT = e.t;
+      s.n++; s.ultG = e.g; s.ultT = e.t; s.ultX = e.x || null;
+      if (e.g >= 3) s.bien++;
       if (e.g >= 3) s.dias[diaDe(e.t)] = 1;
       var firme = Object.keys(s.dias).length >= 2 && e.g !== 1;
       if (firme && !s.firme) s.firmeEn = e.t;
@@ -240,8 +241,11 @@
       return out;
     },
 
-    responder: function (clave, g, modo, ms) {
-      R.almacen.agregar({ k: 'r', c: clave, g: g, m: modo, d: Math.min(ms || 0, 120000) });
+    /* extra, solo en Tablero: x, los criterios fallados, y s, los segundos que tardó en responder. */
+    responder: function (clave, g, modo, ms, extra) {
+      var ev = { k: 'r', c: clave, g: g, m: modo, d: Math.min(ms || 0, extra ? 600000 : 120000) };
+      if (extra) { ev.x = extra.x; ev.s = extra.s; }
+      R.almacen.agregar(ev);
       cache.firma = '';
     },
 

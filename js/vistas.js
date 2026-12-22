@@ -59,7 +59,7 @@
   var vista = null;      // nombre de la vista actual
   var teclas = null;     // manejador de teclado de la vista
   var ses = null;        // sesión en curso
-  var EJ = { variable: 'Mover una variable', cadena: 'Cadena de porqués', figura: 'Leer la figura', calculo: 'Cálculo por pasos', diagnostico: 'Diagnóstico', clasificar: 'Clasificar', orden: 'Ordenar pasos' };   // ejercicios de varios pasos
+  var EJ = { variable: 'Mover una variable', cadena: 'Cadena de porqués', figura: 'Leer la figura', calculo: 'Cálculo por pasos', diagnostico: 'Diagnóstico', clasificar: 'Clasificar', orden: 'Ordenar pasos', tablero: 'Tablero' };   // ejercicios de varios pasos
 
   function pintar(html, nombre, fnTeclas, titulo) {
     app.innerHTML = html;
@@ -382,13 +382,14 @@
     ses.modo = EJ[s.def.tipo] ? 'ej' : s.def.tipo ? (s.def.tipo === 'mapa' ? 'mapa' : 'mc') : (s.card ? 'es' : 'mc');
     ses.zonaTocada = null;
     if (s.def.audio !== audioSrc) pararAudio();
+    soltarTablero();
     ses.fase = 'pregunta';
     ses.resp = '';
     ses.elegida = null; ses.verOps = false;
     ses.t0 = Date.now();
     ses.calificada = false;
     ses.exp = { texto: '', enviada: false };
-    ses.ej = ses.modo === 'ej' ? prepararEjercicio(s.def, s.n) : null;
+    ses.ej = ses.modo === 'ej' ? (s.def.tipo === 'tablero' ? prepararTablero(s.def, s) : prepararEjercicio(s.def, s.n)) : null;
     if (ses.modo === 'mc') ses.opciones = barajar(s.def.o.map(function (txt, i) { return { txt: txt, ok: i === 0 }; }));
   }
 
@@ -408,7 +409,7 @@
     var c = ses.def;
     if (ses.modo === 'ej' && ses.fase === 'pregunta') {
       var te = (M.mazo(c.mazo).corto || '') + ' · ' + (ses.i + 1) + ' de ' + ses.cola.length;
-      return { variable: vistaVariable, cadena: vistaCadena, figura: vistaFigura, calculo: vistaCalculo, diagnostico: vistaDiagnostico, clasificar: vistaClasificar, orden: vistaOrden }[c.tipo](te);
+      return { variable: vistaVariable, cadena: vistaCadena, figura: vistaFigura, calculo: vistaCalculo, diagnostico: vistaDiagnostico, clasificar: vistaClasificar, orden: vistaOrden, tablero: vistaTablero }[c.tipo](te);
     }
     if (c.tipo && ses.modo !== 'ej') {
       var tt = (M.mazo(c.mazo).corto || '') + ' · ' + (ses.i + 1) + ' de ' + ses.cola.length;
@@ -422,7 +423,7 @@
   }
 
   function enlazarSalir() { var b = document.getElementById('salir'); if (b) b.onclick = salirSesion; }
-  function salirSesion() { pararAudio(); if (ses && ses.hechas) return terminar(); ses = null; location.hash = '#/'; }
+  function salirSesion() { pararAudio(); soltarTablero(); if (ses && ses.hechas) return terminar(); ses = null; location.hash = '#/'; }
 
   /* 4 · opción múltiple */
   function vistaOpcion(titulo) {
@@ -796,6 +797,227 @@
     document.getElementById('ver-pista').onclick = function () { ej.pista = !ej.pista; document.getElementById('pista').hidden = !ej.pista; this.textContent = ej.pista ? 'Ocultar pista' : 'Pista'; };
     bt.onclick = comprobarPaso; listo();
     if (i === 0 && innerWidth > 760) inp.focus({ preventScroll: true });
+  }
+
+  /* 16 · tablero: responder en papel o en pantalla, contestarle al jurado y compararse con la solución.
+     Mientras se responde no se ve el tema. La variante cambia solo después de acertar. */
+  var IT = {
+    lapiz: '<path d="M4 20l1.2-4.6L16.4 4.2a1.7 1.7 0 0 1 2.4 0l1 1a1.7 1.7 0 0 1 0 2.4L8.6 18.8 4 20z"/><path d="M14.5 6.2l3.3 3.3"/>',
+    borrador: '<path d="M8.5 20H20"/><path d="M4.6 14.2l9.6-9.6a1.9 1.9 0 0 1 2.7 0l2.9 2.9a1.9 1.9 0 0 1 0 2.7L10.6 19.4a2 2 0 0 1-2.8 0l-3.2-3.2a1.4 1.4 0 0 1 0-2z"/><path d="M9.8 9l5.4 5.4"/>',
+    deshacer: '<path d="M8 5L4 9l4 4"/><path d="M4.5 9H14a5.5 5.5 0 0 1 0 11H9"/>',
+    limpiar: '<path d="M5 7h14"/><path d="M9.5 7V4.8h5V7"/><path d="M7 7l.8 12.2h8.4L17 7"/>',
+    reloj: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.6 1.8"/><path d="M9.5 2.8h5"/>'
+  };
+  function icoT(k, w) { return '<svg aria-hidden="true" width="' + w + '" height="' + w + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + IT[k] + '</svg>'; }
+  var JURADO_CARA = '<svg class="tb-cara" aria-hidden="true" width="112" height="112" viewBox="0 0 120 120" fill="none" stroke="#1F2421" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="60" r="58" fill="#FBF9F4" stroke="#D9D1C2" stroke-width="1.5"/><path d="M22 103c3-16 15-22 28-25 3 6 17 6 20 0 13 3 25 9 28 25" fill="#E3ECEC"/><path d="M50 78l10 13 10-13"/><path d="M60 91v20"/><path d="M51 70v8M69 70v8"/><path d="M41 46c0 17 8 28 19 28s19-11 19-28" fill="#FFFDF8"/><path d="M41 48c-2-19 7-27 19-27s21 8 19 27c-3-6-5-11-6-14-9 3-19 2-26-1-2 4-4 9-6 15z" fill="#3B3F3A" stroke="#3B3F3A"/><rect x="44.5" y="46" width="13" height="9" rx="3"/><rect x="62.5" y="46" width="13" height="9" rx="3"/><path d="M57.5 49.5h5"/><path d="M46 42.5h9M65 42.5h9" stroke-width="1.8"/><path d="M60 54v6.5h-2.5" stroke-width="1.6"/><path d="M54.5 66.5h11"/></svg>';
+
+  /* s es el estado de la tarjeta. Tras un fallo repite la variante y el jurado pregunta por lo que faltó. */
+  function prepararTablero(c, s) {
+    var v = c.variantes[s.bien % c.variantes.length], falla = s.ultG === 1 && s.ultX || [];
+    var ins = falla.map(function (i) { return v.criterios[i]; }).find(function (x) { return x && x.jurado; });
+    return { v: v, jur: ins ? ins.jurado : v.jurado, insiste: !!ins, fase: 'pregunta', t0: Date.now(), t: null, trazos: [], hist: [], her: 'lapiz', limpio: false,
+      rec: 'off', recT0: 0, rt: 0, audio: null, resp: {}, activo: null, grande: 'sol', masAbierto: false, resumen: '' };
+  }
+  var tb = { flujo: null, mr: null, son: null, url: null, tic: null, luz: null, ocultarT: false };
+  function soltarMicro() { if (tb.flujo) { tb.flujo.getTracks().forEach(function (t) { t.stop(); }); tb.flujo = null; } }
+  function soltarLuz() { if (tb.luz) { tb.luz.then(function (l) { if (l) l.release().catch(function () {}); }); tb.luz = null; } }
+  /* Apaga micrófono, audio y cronómetro. Se llama al salir y al cambiar de tarjeta. La grabación se pierde a propósito. */
+  function soltarTablero() {
+    if (tb.mr) { tb.mr.onstop = null; if (tb.mr.state !== 'inactive') tb.mr.stop(); tb.mr = null; }
+    soltarMicro(); soltarLuz();
+    if (tb.son) { tb.son.pause(); tb.son = null; }
+    if (tb.url) { URL.revokeObjectURL(tb.url); tb.url = null; }
+    clearInterval(tb.tic); tb.tic = null;
+  }
+  function pararVoz(ej) {
+    if (ej.rec !== 'on') return;
+    ej.rt = Math.max(1, (Date.now() - ej.recT0) / 1000); ej.rec = 'ok';
+    if (tb.mr && tb.mr.state !== 'inactive') tb.mr.stop();
+  }
+  function grabarVoz(ej) {
+    var md = navigator.mediaDevices;
+    if (ej.rec === 'pide') return;
+    if (!md || !md.getUserMedia || typeof MediaRecorder === 'undefined') { ej.rec = 'no'; repintar(); return; }
+    ej.rec = 'pide'; repintar();
+    var aqui = function () { return ses && ses.ej === ej && (ej.fase === 'pregunta' || ej.fase === 'dibujar'); };
+    md.getUserMedia({ audio: true }).then(function (fl) {
+      if (!aqui()) { fl.getTracks().forEach(function (t) { t.stop(); }); ej.rec = 'off'; return; }
+      var mr = new MediaRecorder(fl), ped = [];
+      tb.flujo = fl; tb.mr = mr;
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) ped.push(e.data); };
+      mr.onstop = function () {
+        soltarMicro(); tb.mr = null;
+        if (ej.rec === 'on') { ej.rt = Math.max(1, (Date.now() - ej.recT0) / 1000); ej.rec = 'ok'; }   // el sistema cortó el micrófono
+        if (tb.url) URL.revokeObjectURL(tb.url);
+        tb.son = null; tb.url = ej.audio = ped.length ? URL.createObjectURL(new Blob(ped, { type: mr.mimeType || 'audio/webm' })) : null;
+        if (ses && ses.ej === ej && !tb.trazando) repintar();
+      };
+      ej.audio = null; ej.recT0 = Date.now(); ej.rec = 'on'; mr.start(500);
+      if (!tb.trazando) repintar();
+    }).catch(function () { soltarMicro(); ej.rec = 'no'; if (aqui() && !tb.trazando) repintar(); });
+  }
+  function segundosT(ej) { return ej.t != null ? ej.t : (Date.now() - ej.t0) / 1000; }
+
+  function vistaTablero(titulo) {
+    var c = ses.def, ej = ses.ej, v = ej.v, T = R.tablero, rico = T.rico, fase = ej.fase, m = M.mazo(c.mazo);
+    var criterios = v.criterios.concat([{ q: '¿Le respondiste bien al jurado?', jur: true, corrige: '' }]), n = criterios.length;
+    var hechos = criterios.filter(function (x, i) { return ej.resp[i]; }).length, nos = criterios.filter(function (x, i) { return ej.resp[i] === 'no'; }).length;
+    var listo = hechos === n, grabando = ej.rec === 'on', meta = ses.nueva ? 0 : v.meta;   // la primera vez va sin meta de tiempo
+    clearInterval(tb.tic);
+    function btn(id, cls, ico, tx) { return '<button type="button" class="' + cls + '" id="' + id + '" data-f="' + id + '">' + ico + tx + '</button>'; }
+    function tiempo() {
+      return '<button type="button" class="tb-reloj" id="tb-t" data-f="tb-t">' + icoT('reloj', 16) + (tb.ocultarT ? 'Ver tiempo' : '<span id="tb-seg">' + T.reloj(segundosT(ej)) + '</span>' + (meta ? '<i>· meta ' + T.reloj(meta) + '</i>' : '') + '<span class="sr">Tocar para ocultar</span>') + '</button>';
+    }
+    var latido = '<span class="tb-late" aria-hidden="true"></span>', cinta = grabando ? '<span class="tb-grabando" role="status">' + latido + 'Grabando <span id="tb-rec">' + T.reloj((Date.now() - ej.recT0) / 1000) + '</span></span>' : '';
+    var html, principal = null;
+
+    if (fase === 'pregunta') {
+      var voz = grabando ? '<button type="button" class="btn-sec tb-on" id="tb-parar" data-f="tb-voz">' + latido + 'Parar <span id="tb-rec">' + T.reloj((Date.now() - ej.recT0) / 1000) + '</span></button>'
+        : '<button type="button" class="btn-sec" id="tb-grabar" data-f="tb-voz">' + I.micro + (ej.rec === 'pide' ? 'Pidiendo permiso' : ej.rec === 'ok' ? 'Grabar de nuevo' : 'Grabar mi voz') + '</button>';
+      html = barraSesion() + '<main class="ses tb tb-preg"><div class="tb-cab"><div class="chips"><span class="chip">' + esc(m.corto || m.nombre) + '</span><span class="chip ' + (ses.nueva ? 'nueva' : 'repaso') + '">Tablero</span></div>' + tiempo() + '</div>' +
+        '<section class="tb-hoja"><h1 class="pregunta">' + rico(v.p) + '</h1><p>' + icoT('lapiz', 20) + 'Toma papel y lápiz. Habla como si el jurado estuviera al frente.</p></section>' +
+        '<div class="tb-pie"><div class="tb-extra">' + voz + btn('tb-dib', 'btn-sec', icoT('lapiz', 18), ej.trazos.length ? 'Seguir el dibujo' : 'Dibujar aquí') + '</div>' +
+        '<span class="ej-nota">' + (ej.rec === 'no' ? 'El micrófono no está disponible aquí. Puedes seguir sin grabar.' : 'El audio se queda en este dispositivo.') + '</span>' +
+        '<button type="button" class="btn on" id="tb-listo">Ya terminé <kbd>Enter</kbd></button></div></main>';
+      principal = 'tb-listo';
+    } else if (fase === 'dibujar') {
+      var her = function (id, ico, tx, attr) { return '<button type="button" id="' + id + '" data-f="' + id + '"' + attr + '>' + icoT(ico, 20) + tx + '</button>'; };
+      html = '<main class="ses tb tb-dib"><div class="tb-cab"><button type="button" class="tb-volver" id="tb-volver">' + I.atras + 'Pregunta</button>' + cinta + tiempo() + '</div>' +
+        '<p class="tb-corta">' + rico(v.corta || v.p) + '</p><div class="tb-lienzo"><span id="tb-aviso">' + (ej.trazos.length ? '' : ej.limpio ? 'Página limpia. Deshacer trae tu dibujo de vuelta.' : 'Dibuja con el dedo o con el mouse.') + '</span>' +
+        '<svg id="tb-zona" role="img" aria-label="Zona de dibujo" fill="none" stroke="#1F2421" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><g id="tb-mios">' + T.trazosSvg(ej.trazos) + '</g><path id="tb-vivo"/><circle id="tb-goma" r="13" fill="#F7F3EA" stroke="#5E625C" stroke-width="1.5" visibility="hidden"/></svg></div>' +
+        '<div class="tb-pie"><div class="tb-her" role="toolbar" aria-label="Herramientas de dibujo">' + her('tb-lapiz', 'lapiz', 'Lápiz', ' aria-pressed="' + (ej.her === 'lapiz') + '"') + her('tb-borra', 'borrador', 'Borrador', ' aria-pressed="' + (ej.her === 'borrador') + '"') + '<i></i>' +
+        her('tb-des', 'deshacer', 'Deshacer', ej.hist.length ? '' : ' disabled') + her('tb-lim', 'limpiar', 'Limpiar', ej.trazos.length ? '' : ' disabled') + '</div><button type="button" class="btn on" id="tb-listo">Ya terminé <kbd>Enter</kbd></button></div></main>';
+      principal = 'tb-listo';
+    } else if (fase === 'jurado') {
+      html = barraSesion() + '<main class="ses tb tb-jur"><div class="tb-cab">' + cinta + '</div><section>' + JURADO_CARA + '<div><b>' + (ej.insiste ? 'El jurado insiste en lo que faltó' : 'El jurado pregunta') + '</b><h1 class="pregunta">' + rico(ej.jur.q) + '</h1><p>Responde en voz alta. Después comparas las dos respuestas.</p></div></section>' +
+        '<button type="button" class="btn on" id="tb-respondi">Ya respondí <kbd>Enter</kbd></button></main>';
+      principal = 'tb-respondi';
+    } else {
+      var act = ej.activo == null ? null : criterios[ej.activo], hayDib = ej.trazos.length > 0, mio = ej.grande === 'mio' && hayDib;
+      var sol = T.escena(v.dibujo, act && act.parte), dib = hayDib ? T.miDibujo(ej.trazos) : '';
+      var t = m.temas.find(function (x) { return x.id === c.tema; });
+      var lista = criterios.map(function (x, i) {
+        var r = ej.resp[i], on = ej.activo === i, par = function (k, tx, ico) { return '<button type="button" class="tb-' + k + '" data-r="' + i + ',' + k + '" data-f="r' + i + k + '" aria-pressed="' + (r === k) + '">' + (r === k ? ico : '') + tx + '</button>'; };
+        var tx = '<span class="tb-num" aria-hidden="true">' + (i + 1) + '</span><span>' + rico(x.q) + '</span>';
+        return '<li class="' + (on ? 'on' : '') + '"><div>' + (x.jur ? '<span class="tb-q">' + tx + '</span>' : '<button type="button" class="tb-q" data-c="' + i + '" data-f="c' + i + '" aria-pressed="' + on + '">' + tx + '</button>') +
+          '<span class="tb-sn">' + par('si', 'Sí', I.check(13)) + par('no', 'No', I.x(12)) + '</span></div>' +
+          (x.jur ? '<p class="tb-jr"><span>' + rico(ej.jur.q) + '</span><b>' + rico(ej.jur.a) + '</b></p>' : r === 'no' ? '<p class="tb-fix">' + I.x(13) + '<span>' + rico(x.corrige) + '</span></p>' : '') + '</li>';
+      }).join('');
+      var notas = '';
+      if (listo) {
+        var pv = M.vistaPrevia(ses.actual), rec = nos ? 1 : 3;
+        notas = '<div class="tb-notas"><span>' + (nos ? (nos === 1 ? 'Te faltó un criterio.' : 'Te faltaron ' + nos + ' criterios.') + ' Tú decides entre Otra vez y Bien.' : 'Cumpliste los ' + n + ' criterios.') + '</span><div class="notas" role="group" aria-label="¿Qué tan bien la recordaste?">' +
+          [[1, 'Otra vez'], [3, 'Bien'], [4, 'Fácil']].map(function (x, i) {
+            var no = x[0] === 4 && nos;
+            return '<button type="button" class="nota-btn' + (x[0] === rec ? ' on' : '') + '" data-g="' + x[0] + '" data-f="g' + x[0] + '"' + (no ? ' disabled' : '') + '><span class="a">' + x[1] + ' <kbd>' + (i + 1) + '</kbd></span><span class="b">' + (no ? 'Con todo en sí' : 'Vuelve en ' + M.formatoIntervalo(pv[x[0]])) + '</span></button>';
+          }).join('') + '</div></div>';
+      }
+      html = barraSesion() + '<main class="ses tb tb-com"><div class="tb-dos"><section class="tb-izq"><figure class="tb-fig"><span class="tb-rot">' + (mio ? 'Tu dibujo' : 'Solución') + '</span><div>' + (mio ? dib : sol) + '</div><figcaption>' +
+        (mio ? 'Compara la química, no qué tan bonito quedó.' : act && act.mira ? '<b>Mira aquí.</b> ' + rico(act.mira) : rico(v.noImporta)) + '</figcaption></figure>' +
+        (hayDib || ej.audio ? '<div class="tb-tuyo">' + (hayDib ? '<button type="button" class="tb-chica" id="tb-cambia" data-f="tb-cambia"><span>' + (mio ? sol : dib) + '</span><span><b>' + (mio ? 'Solución' : 'Tu dibujo') + '</b>Ver en grande</span></button>' : '') +
+          (ej.audio ? '<div class="tb-voz"><button type="button" id="tb-son" data-f="tb-son" aria-label="Escuchar o pausar tu voz">' + (tb.son && !tb.son.paused ? I.pausa : I.play) + '</button><span>Tu voz<i><u id="tb-av"></u></i><small id="tb-at">0:00 / ' + T.reloj(ej.rt) + '</small></span></div>' : '') + '</div>' : '') + '</section>' +
+        '<section class="tb-der"><div class="tb-tit"><h1>Revisa tu respuesta</h1><span>' + hechos + ' de ' + n + '</span></div><ol>' + lista + '</ol>' +
+        '<span class="ej-nota">' + esc(t.nombre) + ' · Tardaste ' + T.reloj(ej.t) + (meta ? ', con meta de ' + T.reloj(meta) : '') + '</span>' +
+        '<details class="tb-mas" id="tb-mas"' + (ej.masAbierto ? ' open' : '') + '><summary data-f="tb-mas">Ver explicación</summary><p><strong>' + rico(c.r) + '</strong></p><ul>' + c.v.map(function (x) { return '<li>' + negrita(x) + '</li>'; }).join('') + '</ul><div class="error-comun"><b>Error común</b><span>' + esc(c.e) + '</span></div><span class="fuente">' + esc(c.f) + '</span></details></section></div>' + notas + '</main>';
+    }
+
+    pintar(html, 'sesion', function (e) {
+      var foco = e.target && e.target.closest && e.target.closest('button, summary');
+      if (e.key === 'Enter') { if (principal && !(foco && foco.id !== principal)) { e.preventDefault(); document.getElementById(principal).click(); } return; }
+      if (fase === 'dibujar' && /^z$/i.test(e.key)) { document.getElementById('tb-des').click(); return; }
+      if (fase !== 'comparar') return;
+      if (/^[sn]$/i.test(e.key)) {
+        var k = ej.activo != null ? ej.activo : criterios.findIndex(function (x, i) { return !ej.resp[i]; });
+        if (k >= 0) responderCriterio(k, /s/i.test(e.key) ? 'si' : 'no', true);
+      } else if (listo && /^[123]$/.test(e.key)) { var b = app.querySelectorAll('[data-g]')[+e.key - 1]; if (!b.disabled) b.click(); }
+    }, titulo);
+    enlazarSalir();
+
+    function ir(f) { ej.fase = f; vistaSesion(); window.scrollTo(0, 0); }
+    function al(id, fn) { var b = document.getElementById(id); if (b) b.onclick = fn; }
+    function responderCriterio(i, r, avanza) {
+      ej.resp[i] = r; ej.grande = 'sol';
+      var sig = criterios.findIndex(function (x, k) { return !ej.resp[k]; });
+      ej.activo = avanza && r === 'si' && sig >= 0 ? sig : i;
+      repintar('r' + i + r);
+    }
+    al('tb-t', function () { tb.ocultarT = !tb.ocultarT; repintar('tb-t'); });
+    al('tb-grabar', function () { grabarVoz(ej); });
+    al('tb-parar', function () { pararVoz(ej); repintar('tb-voz'); });
+    al('tb-dib', function () { ir('dibujar'); });
+    al('tb-volver', function () { ir('pregunta'); });
+    al('tb-listo', function () { ej.t = segundosT(ej); ir('jurado'); });
+    al('tb-respondi', function () { pararVoz(ej); soltarLuz(); ir('comparar'); });
+    al('tb-cambia', function () { ej.grande = ej.grande === 'mio' ? 'sol' : 'mio'; repintar('tb-cambia'); });
+
+    if (fase !== 'comparar') {
+      if (!tb.luz && navigator.wakeLock) tb.luz = navigator.wakeLock.request('screen').catch(function () { return null; });   // que no se apague mientras se escribe en papel
+      tb.tic = setInterval(function () {
+        var a = document.getElementById('tb-seg'), b = document.getElementById('tb-rec');
+        if (a) a.textContent = T.reloj(segundosT(ej));
+        if (b) b.textContent = T.reloj((Date.now() - ej.recT0) / 1000);
+      }, 500);
+    }
+    if (fase === 'dibujar') enlazarLienzo(ej);
+    if (fase === 'comparar') {
+      app.querySelectorAll('[data-c]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.c; ej.activo = ej.activo === i ? null : i; ej.grande = 'sol'; repintar('c' + i); }; });
+      app.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { var x = b.dataset.r.split(','); responderCriterio(+x[0], x[1]); }; });
+      app.querySelectorAll('[data-g]').forEach(function (b) {
+        b.onclick = function () {
+          var x = []; criterios.forEach(function (q, i) { if (ej.resp[i] === 'no') x.push(i); });
+          calificar(+b.dataset.g, { x: x, s: Math.round(ej.t) }); siguiente();
+        };
+      });
+      document.getElementById('tb-mas').ontoggle = function () { ej.masAbierto = this.open; };
+      if (ej.audio) enlazarVoz(ej);
+    }
+  }
+  function enlazarVoz(ej) {
+    var T = R.tablero, b = document.getElementById('tb-son');
+    if (!tb.son) tb.son = new Audio(ej.audio);
+    var s = tb.son, ver = function () {
+      var av = document.getElementById('tb-av'), at = document.getElementById('tb-at'), bt = document.getElementById('tb-son'); if (!av) return;
+      av.style.width = Math.min(100, 100 * s.currentTime / ej.rt) + '%'; at.textContent = T.reloj(s.currentTime) + ' / ' + T.reloj(ej.rt); bt.innerHTML = s.paused ? I.play : I.pausa;
+    };
+    s.ontimeupdate = s.onplay = s.onpause = ver; s.onended = function () { s.currentTime = 0; ver(); };
+    b.onclick = function () { if (s.paused) s.play().catch(ver); else s.pause(); };
+    ver();
+  }
+  /* El lienzo se actualiza sin volver a pintar la pantalla, para no cortar el trazo. */
+  function enlazarLienzo(ej) {
+    var T = R.tablero, z = document.getElementById('tb-zona'), vivo = document.getElementById('tb-vivo'), goma = document.getElementById('tb-goma'), dedo = null, pts = null, antes = null;
+    var des = document.getElementById('tb-des'), lim = document.getElementById('tb-lim'), aviso = document.getElementById('tb-aviso');
+    function pos(e) { var q = z.getBoundingClientRect(); return [e.clientX - q.left, e.clientY - q.top]; }
+    function ver() {
+      document.getElementById('tb-mios').innerHTML = T.trazosSvg(ej.trazos);
+      des.disabled = !ej.hist.length; lim.disabled = !ej.trazos.length;
+      aviso.textContent = ej.trazos.length ? '' : ej.limpio ? 'Página limpia. Deshacer trae tu dibujo de vuelta.' : 'Dibuja con el dedo o con el mouse.';
+    }
+    function guarda(viejo) { ej.hist = ej.hist.concat([viejo]).slice(-60); }
+    function borra(p) { ej.trazos = T.borrar(ej.trazos, p, 13); goma.setAttribute('cx', p[0]); goma.setAttribute('cy', p[1]); goma.setAttribute('visibility', 'visible'); ver(); }
+    z.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+    z.onpointerdown = function (e) {
+      if (dedo != null || e.button > 0) return;
+      dedo = e.pointerId; tb.trazando = true; try { z.setPointerCapture(dedo); } catch (x) {}
+      if (ej.her === 'lapiz') { pts = [pos(e)]; aviso.textContent = ''; vivo.setAttribute('d', T.suave(pts)); } else { antes = ej.trazos; borra(pos(e)); }
+    };
+    z.onpointermove = function (e) {
+      if (e.pointerId !== dedo) return;
+      var l = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      (l.length ? l : [e]).forEach(function (q) { var p = pos(q); if (pts) { var u = pts[pts.length - 1]; if (Math.hypot(p[0] - u[0], p[1] - u[1]) > 1.2) pts.push(p); } else borra(p); });
+      if (pts) vivo.setAttribute('d', T.suave(pts));
+    };
+    z.onpointerup = z.onpointercancel = function (e) {
+      if (e.pointerId !== dedo) return;
+      dedo = null; tb.trazando = false;
+      if (pts) { guarda(ej.trazos); ej.trazos = ej.trazos.concat([pts]); pts = null; ej.limpio = false; vivo.setAttribute('d', ''); }
+      else if (antes !== ej.trazos) guarda(antes);
+      goma.setAttribute('visibility', 'hidden'); ver();
+    };
+    function herr(h) { return function () { ej.her = h; document.getElementById('tb-lapiz').setAttribute('aria-pressed', h === 'lapiz'); document.getElementById('tb-borra').setAttribute('aria-pressed', h !== 'lapiz'); }; }
+    document.getElementById('tb-lapiz').onclick = herr('lapiz'); document.getElementById('tb-borra').onclick = herr('borrador');
+    des.onclick = function () { if (ej.hist.length) { ej.trazos = ej.hist.pop(); ej.limpio = false; ver(); } };
+    lim.onclick = function () { if (ej.trazos.length) { guarda(ej.trazos); ej.trazos = []; ej.limpio = true; herr('lapiz')(); ver(); } };
   }
 
   /* Vuelve a dibujar sin perder el foco del teclado. Cada control lleva una clave en data-f. */
@@ -1366,9 +1588,9 @@
     window.scrollTo(0, 0);
   }
 
-  function calificar(g) {
+  function calificar(g, extra) {
     var clave = ses.actual;
-    M.responder(clave, g, ses.modo, Date.now() - ses.t0);
+    M.responder(clave, g, ses.modo, Date.now() - ses.t0, extra);
     ses.calificada = true;
     ses.hechas++;
     if (!(clave in ses.primera)) ses.primera[clave] = g;
@@ -1577,7 +1799,7 @@
     cerrarDialogo();
     var h = location.hash.replace(/^#\/?/, '').split('/');
     if (h[0] === 'mazo' && h[1]) return vistaMapa(h[1], h[2] === 'tema' ? h[3] : null);
-    if (h[0] !== 'sesion') { pararAudio(); window.onresize = null; }
+    if (h[0] !== 'sesion') { pararAudio(); soltarTablero(); window.onresize = null; }
     if (h[0] === 'sesion') return vistaSesion();
     if (h[0] === 'creditos') return vistaCreditos();
     if (h[0] === 'cierre') return vistaCierre();
