@@ -496,6 +496,19 @@ Repaso.mazo({
       e: 'Llamar costo a todo lo que la empresa paga.',
       f: 'Guía SENA §1.4 y glosario',
       i: [['Clase 5', 'clase 5|clase cinco|cinco'], ['Es un gasto', 'gasto'], ['Se consume para funcionar', 'funcionar|consum|operar']] },
+    { id: 'puc9', tema: 'puc', tipo: 'clasificar',
+      p: '¿Qué guarda cada una de las seis primeras clases del PUC?',
+      variantes: [
+        { p: '¿En qué clase del PUC va cada cuenta?', cajas: ['1 Activo', '2 Pasivo', '3 Patrimonio', '4 Ingresos', '5 Gastos', '6 Costos de ventas'], fichas: [['Bancos', 0], ['Caja', 0], ['Proveedores', 1], ['Obligaciones financieras', 1], ['Capital social', 2], ['Ventas del mes', 3], ['Arriendo del local de este mes', 4], ['Costo de la mercancía vendida', 5]], por: 'Las clases 1, 2 y 3 forman el balance. Las clases 4, 5 y 6 forman el estado de resultados.' },
+        { p: '¿En qué clase del PUC va cada cuenta?', cajas: ['1 Activo', '2 Pasivo', '3 Patrimonio', '4 Ingresos', '5 Gastos', '6 Costos de ventas'], fichas: [['Clientes', 0], ['Mercancías sin vender', 0], ['Impuestos por pagar', 1], ['Utilidad del ejercicio', 2], ['Ventas del mes', 3], ['Servicios públicos', 4], ['Sueldos de la oficina', 4], ['Costo de la mercancía vendida', 5]], por: 'La mercancía es activo mientras está guardada. Cuando se vende, su costo pasa a la clase 6.' },
+        { p: '¿En qué clase del PUC va cada cuenta?', cajas: ['1 Activo', '2 Pasivo', '3 Patrimonio', '4 Ingresos', '5 Gastos', '6 Costos de ventas'], fichas: [['Equipo de oficina', 0], ['Bancos', 0], ['Préstamo del banco', 1], ['Proveedores', 1], ['Aportes de los socios', 2], ['Intereses ganados', 3], ['Intereses del préstamo', 4], ['Costo de la mercancía vendida', 5]], por: 'Bancos es plata de la empresa. El préstamo es deuda, y sus intereses son gasto.' }
+      ],
+      r: 'Activo, pasivo, patrimonio, ingresos, gastos y costos de ventas, en ese orden.',
+      v: ['Las clases **1, 2 y 3** muestran qué tiene la empresa, qué debe y qué es de los dueños.',
+          'Las clases **4, 5 y 6** muestran cuánto entró por ventas y otros ingresos, qué gastó y cuánto le costó lo que vendió.'],
+      e: 'Poner el costo de lo vendido en gastos. Va aparte, en la clase 6.',
+      f: 'Catálogo PUC, Decreto 2650 de 1993 · Guía SENA §1.4',
+      i: [['Las tres del balance', 'activo|pasivo|patrimonio|balance'], ['Las tres de resultados', 'ingreso|gasto|resultado'], ['El costo va aparte', 'costo|clase 6|clase seis']] },
 
     /* ── Principios de la NIIF para pymes ── */
     { id: 'nif1', tema: 'nif',

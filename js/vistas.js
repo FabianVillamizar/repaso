@@ -59,6 +59,7 @@
   var vista = null;      // nombre de la vista actual
   var teclas = null;     // manejador de teclado de la vista
   var ses = null;        // sesión en curso
+  var EJ = { variable: 'Mover una variable', cadena: 'Cadena de porqués', figura: 'Leer la figura', calculo: 'Cálculo por pasos', diagnostico: 'Diagnóstico', clasificar: 'Clasificar', orden: 'Ordenar pasos' };   // ejercicios de varios pasos
 
   function pintar(html, nombre, fnTeclas, titulo) {
     app.innerHTML = html;
@@ -179,7 +180,7 @@
     var html = cabecera('mazos') + '<main class="pagina mapa-pag">' +
       '<div class="mapa-cab">' + (m.tarjetas.length ? anillo(r.dominio, 72, 6) : anillo(0, 72, 6, true)) + '<div class="txt"><a class="migas" href="#/">Inicio / Mazos</a><h1>' + esc(m.nombre) + '</h1>' +
       '<p class="suave" style="font-size:14px">Dominio ' + pct(r.dominio) + ' · ' + m.temas.length + ' temas · Hoy: ' + plural(r.vencidas, 'repaso', 'repasos') + ' y ' + plural(r.nuevas, 'nueva', 'nuevas') + '</p></div></div>' +
-      cuerpo + (m.tarjetas.some(function (c) { return c.tipo; }) ? '<footer class="pie-mazo"><span class="suave">Repaso · uso personal</span><a href="#/creditos">Créditos de imágenes y grabaciones</a></footer>' : '') + '</main>' +
+      cuerpo + (m.tarjetas.some(function (c) { return c.tipo && !EJ[c.tipo]; }) ? '<footer class="pie-mazo"><span class="suave">Repaso · uso personal</span><a href="#/creditos">Créditos de imágenes y grabaciones</a></footer>' : '') + '</main>' +
       (m.tarjetas.length ? '<div class="barra-fija"><div><span class="suave" style="font-size:14px">' +
         (hayAlgo ? plural(r.vencidas, 'repaso', 'repasos') + ' · ' + plural(r.nuevas, 'nueva', 'nuevas') + ' · ~' + Math.max(1, r.minutos) + ' min' : 'Todo al día por hoy') + '</span>' +
         (hayAlgo ? '<button type="button" class="btn on" id="continuar">Continuar <kbd>Enter</kbd></button>' : '<button type="button" class="btn-sec" id="diez-mas">Seguir con 10 más <kbd>Enter</kbd></button>') + '</div></div>' : '') +
@@ -378,7 +379,7 @@
     ses.actual = clave;
     ses.def = s.def;
     ses.nueva = !s.card;
-    ses.modo = s.def.tipo ? (s.def.tipo === 'mapa' ? 'mapa' : 'mc') : (s.card ? 'es' : 'mc');
+    ses.modo = EJ[s.def.tipo] ? 'ej' : s.def.tipo ? (s.def.tipo === 'mapa' ? 'mapa' : 'mc') : (s.card ? 'es' : 'mc');
     ses.zonaTocada = null;
     if (s.def.audio !== audioSrc) pararAudio();
     ses.fase = 'pregunta';
@@ -387,6 +388,7 @@
     ses.t0 = Date.now();
     ses.calificada = false;
     ses.exp = { texto: '', enviada: false };
+    ses.ej = ses.modo === 'ej' ? prepararEjercicio(s.def, s.n) : null;
     if (ses.modo === 'mc') ses.opciones = barajar(s.def.o.map(function (txt, i) { return { txt: txt, ok: i === 0 }; }));
   }
 
@@ -404,7 +406,11 @@
   function vistaSesion() {
     if (!ses) { location.hash = '#/'; return; }
     var c = ses.def;
-    if (c.tipo) {
+    if (ses.modo === 'ej' && ses.fase === 'pregunta') {
+      var te = (M.mazo(c.mazo).corto || '') + ' · ' + (ses.i + 1) + ' de ' + ses.cola.length;
+      return { variable: vistaVariable, cadena: vistaCadena, figura: vistaFigura, calculo: vistaCalculo, diagnostico: vistaDiagnostico, clasificar: vistaClasificar, orden: vistaOrden }[c.tipo](te);
+    }
+    if (c.tipo && ses.modo !== 'ej') {
       var tt = (M.mazo(c.mazo).corto || '') + ' · ' + (ses.i + 1) + ' de ' + ses.cola.length;
       return c.tipo === 'mapa' ? vistaUbicar(tt) : vistaMedio(tt);
     }
@@ -456,6 +462,511 @@
     var g = ses.opciones[i].ok ? 3 : 1;
     calificar(g);
     vistaSesion();
+  }
+
+  /* ════════ Ejercicios de varios pasos ════════
+     El ejercicio cambia en cada repaso: la variante, el eslabón de arranque y la forma de preguntar
+     salen del número de veces que se ha respondido la tarjeta. */
+  function opcionesDe(lista) { return barajar(lista.map(function (t, i) { return { txt: t, ok: i === 0 }; })); }
+  function prepararEjercicio(c, veces) {
+    if (c.tipo === 'variable') {
+      var mod = R.modelos[c.modelo](c.variantes[veces % c.variantes.length]);
+      return { mod: mod, paso: 'predice', x: mod.desde, a: null, c: null, opsA: opcionesDe(mod.predice.o), opsC: opcionesDe(mod.comprueba.o), resumen: '' };
+    }
+    if (c.tipo === 'figura') return { mod: R.modelos[c.modelo](c.variantes[veces % c.variantes.length]), s: { sel: null, zoom: false, fin: false }, resumen: '' };
+    if (c.tipo === 'calculo') {
+      var mc = R.modelos[c.modelo](c.variantes[veces % c.variantes.length]);
+      return { mod: mc, i: 0, val: [], uni: [], res: [], pista: false, unidades: mc.pasos.map(function (p) { return barajar(p.u); }), resumen: '' };
+    }
+    if (c.tipo === 'diagnostico') {
+      var vd = c.variantes[veces % c.variantes.length];
+      return { v: vd, causas: barajar(Object.keys(vd.causas)), mide: barajar(vd.mide.map(function (x, i) { return i; })), usadas: [], tachadas: [], modo: 'mide', causa: null, prueba: null, resumen: '' };
+    }
+    if (c.tipo === 'clasificar') {
+      var vc = c.variantes[veces % c.variantes.length];
+      return { v: vc, fichas: barajar(vc.fichas), en: {}, sel: null, fin: false, resumen: '' };
+    }
+    if (c.tipo === 'orden') {
+      var fila = c.orden.map(function (x, i) { return i; }), mezcla;
+      do { mezcla = barajar(fila); } while (mezcla.join() === fila.join());
+      return { lista: mezcla, orden: [], fin: false, resumen: '' };
+    }
+    var n = c.pasos.length, repaso = veces > 0;
+    // en los repasos a veces arranca más adelante, y lo anterior queda a la vista como dato
+    var ini = repaso ? Math.min([0, 0, 1, 0, 2][veces % 5], n - 2) : 0;
+    return {
+      repaso: repaso, ini: ini, i: ini, fin: false, visto: false, texto: '', res: {}, eleg: {}, resumen: '',
+      preg: c.pasos.map(function (p) { return repaso && p.contraste && veces % 2 === 0 ? p.contraste : p.q; }),
+      ops: c.pasos.map(function (p) { return opcionesDe(p.o); })
+    };
+  }
+  function chipsEjercicio(c) {
+    var t = M.mazo(c.mazo).temas.find(function (x) { return x.id === c.tema; });
+    return '<div class="chips"><span class="chip">' + esc(t.nombre) + '</span><span class="chip ' + (ses.nueva ? 'nueva' : 'repaso') + '">' + EJ[c.tipo] + '</span></div>';
+  }
+  function botonesOpcion(ops, elegida) {
+    var resp = elegida != null;
+    return '<div class="opciones" role="group" aria-label="Opciones">' + ops.map(function (o, i) {
+      var cls = '', marca = '';
+      if (resp) {
+        if (o.ok) { cls = 'correcta'; marca = '<span class="marca">' + I.check(16) + 'Correcta</span>'; }
+        else if (i === elegida) { cls = 'incorrecta'; marca = '<span class="marca">' + I.x(15) + 'Tu respuesta</span>'; }
+        else cls = 'apagada';
+      }
+      return '<button type="button" class="op ' + cls + '" data-op="' + i + '"' + (resp ? ' disabled' : '') + '><kbd>' + (i + 1) + '</kbd><span class="tx">' + esc(o.txt) + '</span>' + marca + '</button>';
+    }).join('') + '</div>';
+  }
+  function moverFoco(e) {
+    var bs = [].slice.call(app.querySelectorAll('[data-op]:not([disabled])'));
+    if (!bs.length) return;
+    e.preventDefault();
+    var k = bs.indexOf(document.activeElement);
+    bs[k < 0 ? 0 : (k + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus();
+  }
+  function cierreEjercicio(ok, linea) {
+    return '<div class="retro ' + (ok ? 'bien' : 'mal') + '" role="status"><b>' + (ok ? I.check(16) + 'Correcto' : I.x(15) + 'Incorrecto') + '</b><span>' + esc(linea) + '</span></div>';
+  }
+  function accionesEjercicio() {
+    return '<div class="acciones"><button type="button" class="btn-sec" id="ver-exp">Ver explicación <kbd>E</kbd></button><button type="button" class="btn on" id="siguiente">Siguiente <kbd>Enter</kbd></button></div>';
+  }
+  function verReverso() { ses.fase = 'reverso'; vistaSesion(); }
+  function enfocar(id) {
+    var b = document.getElementById(id); if (!b) return;
+    b.focus({ preventScroll: true });
+    if (b.getBoundingClientRect().bottom > innerHeight) b.scrollIntoView({ block: 'end' });
+  }
+
+  /* 9 · mover una variable: predecir, mover y comprobar */
+  function vistaVariable(titulo) {
+    var c = ses.def, ej = ses.ej, m = ej.mod, paso = ej.paso, fin = paso === 'fin';
+    var numPaso = paso === 'predice' ? 1 : paso === 'mueve' ? 2 : 3;
+    var frac = function (x) { return (x - m.min) / (m.max - m.min); };
+    var fmt = function (x) { return x.toFixed(1).replace('.', ','); };
+    var cuerpo, boton = '';
+    if (paso === 'predice') {
+      cuerpo = '<h1 class="pregunta">' + esc(m.predice.p) + '</h1>' + botonesOpcion(ej.opsA, ej.a);
+      if (ej.a != null) { cuerpo += '<p class="ej-fb" role="status"><b>' + (ej.opsA[ej.a].ok ? 'Correcto.' : 'No era esa.') + '</b> ' + esc(m.predice.r) + '</p>'; boton = 'Mover el ' + m.variable; }
+    } else if (paso === 'mueve') {
+      cuerpo = '<p class="ej-fb">' + esc(m.instruccion) + '</p>'; boton = 'Seguir';
+    } else {
+      cuerpo = '<h1 class="pregunta">' + esc(m.comprueba.p) + '</h1>' + botonesOpcion(ej.opsC, ej.c);
+      if (fin) {
+        var okA = ej.opsA[ej.a].ok, okC = ej.opsC[ej.c].ok;
+        cuerpo += cierreEjercicio(okA && okC, okA && okC ? m.bien : okC ? 'Aquí acertaste, pero fallaste la predicción. ' + m.predice.r : m.comprueba.r) + accionesEjercicio();
+      }
+    }
+    var marcas = paso === 'predice' ? '' : m.marcas.map(function (k, i) {
+      var p = frac(k.x), tf = p < 0.15 ? '-10px' : p > 0.8 ? 'calc(-100% + 10px)' : '-50%', izq = 'left:calc(10px + (100% - 20px) * ' + p.toFixed(4) + ')';
+      return '<i style="' + izq + '"></i><span class="mt' + (i ? ' abajo' : '') + '" style="' + izq + ';transform:translateX(' + tf + ')">' + esc(k.t) + '</span>';
+    }).join('');
+    var html = barraSesion() + '<main class="ses ej-var">' + chipsEjercicio(c) + '<div class="ej-dos"><section class="ej-escena" aria-label="Modelo">' +
+      '<div class="escena" id="escena" role="img">' + m.escena() + '</div><p class="ej-nota">' + esc(m.nota) + '</p>' +
+      (paso === 'predice' ? '' : '<div class="lecturas" id="lecturas"></div>') +
+      '<div class="desliza"><div class="desliza-cab"><label for="var">' + esc(m.variable) + '</label><output for="var" id="var-n"></output></div>' +
+      '<div class="riel">' + marcas + '<input id="var" type="range" min="' + m.min + '" max="' + m.max + '" step="' + m.paso + '" value="' + ej.x + '"' + (paso === 'mueve' ? '' : ' disabled') + '></div>' +
+      '<div class="escala" aria-hidden="true">' + m.escala.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
+      (paso === 'predice' ? '<span class="ej-nota">El deslizador se desbloquea cuando respondas.</span>' : '') + '</div></section>' +
+      '<section class="ej-pregunta"><span class="rotulo">Paso ' + numPaso + ' de 3 · ' + (numPaso === 1 ? 'Predice' : numPaso === 2 ? 'Mueve el ' + esc(m.variable) : 'Comprueba') + '</span>' + cuerpo +
+      (boton ? '<button type="button" class="btn on ej-btn" id="seguir">' + esc(boton) + ' <kbd>Enter</kbd></button>' : '') + '</section></div></main>';
+    pintar(html, 'sesion', function (e) {
+      var pide = paso === 'predice' ? ej.a == null : paso === 'comprueba';
+      if (pide && /^[1-9]$/.test(e.key) && +e.key <= 3) { e.preventDefault(); elegirPaso(+e.key - 1); }
+      else if (pide && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) moverFoco(e);
+      else if (e.key === 'Enter' && fin) { e.preventDefault(); siguiente(); }
+      else if (e.key === 'Enter' && boton) { e.preventDefault(); seguir(); }
+      else if (fin && (e.key === 'e' || e.key === 'E')) { e.preventDefault(); verReverso(); }
+    }, titulo);
+    enlazarSalir();
+    var escena = document.getElementById('escena'), inp = document.getElementById('var');
+    function mostrar(x) {
+      m.mover(escena, x);
+      document.getElementById('var-n').textContent = fmt(x);
+      inp.setAttribute('aria-valuetext', m.variable + ' ' + fmt(x));
+      var l = document.getElementById('lecturas');
+      if (l) l.innerHTML = m.lecturas(x).map(function (k) { return '<div><span class="lt">' + esc(k.t) + '</span><b>' + (k.s ? '<i aria-hidden="true">' + k.s + '</i>' : '') + esc(k.v) + '</b>' + (k.n ? '<span class="ln">' + esc(k.n) + '</span>' : '') + '</div>'; }).join('');
+    }
+    mostrar(ej.x);
+    inp.oninput = function () { ej.x = +inp.value; mostrar(ej.x); };
+    function seguir() {
+      if (paso === 'predice') ej.paso = 'mueve'; else { ej.paso = 'comprueba'; ej.x = m.comprobar; }
+      vistaSesion();
+      if (ej.paso === 'mueve' && innerWidth > 760) document.getElementById('var').focus({ preventScroll: true });
+      if (innerWidth <= 760) window.scrollTo(0, 0);
+    }
+    function elegirPaso(i) {
+      if (paso === 'predice') { if (ej.a != null) return; ej.a = i; vistaSesion(); enfocar('seguir'); return; }
+      ej.c = i; ej.paso = 'fin';
+      var okA = ej.opsA[ej.a].ok, okC = ej.opsC[i].ok;
+      ej.resumen = 'Predicción ' + (okA ? 'correcta' : 'fallada') + ' · comprobación ' + (okC ? 'correcta' : 'fallada');
+      calificar(okA && okC ? 3 : 1);
+      vistaSesion(); enfocar('siguiente');
+    }
+    app.querySelectorAll('[data-op]').forEach(function (b) { b.onclick = function () { elegirPaso(+b.dataset.op); }; });
+    var sg = document.getElementById('seguir'); if (sg) sg.onclick = seguir;
+    if (fin) { document.getElementById('ver-exp').onclick = verReverso; document.getElementById('siguiente').onclick = siguiente; }
+  }
+
+  /* 10 · cadena de porqués */
+  function vistaCadena(titulo) {
+    var c = ses.def, ej = ses.ej, n = c.pasos.length, i = ej.i, p = c.pasos[i];
+    var hechos = '';
+    for (var k = 0; k < (ej.fin ? n : i); k++) {
+      var dado = k < ej.ini, ok = ej.res[k], q = c.pasos[k];
+      var palabra = dado ? 'Dado' : ej.repaso ? (ok ? 'La sabías' : 'No la sabías') : ok ? 'Acertado' : 'Fallado';
+      hechos += '<li class="' + (dado ? 'dado' : ok ? 'si' : 'no') + '"><span class="bola">' + (dado ? k + 1 : ok ? I.check(13) : I.x(12)) + '</span><div><span class="cq">' + (k + 1) + ' · ' + esc(ej.preg[k]) + '</span><b>' + esc(q.o[0]) + '</b>' +
+        '<span class="cp">' + palabra + (!dado && !ok && ej.eleg[k] != null ? ' <em>Elegiste ' + esc(ej.ops[k][ej.eleg[k]].txt) + '</em>' : '') + '</span></div></li>';
+    }
+    var actual = '', faltan = n - i - 1;
+    if (!ej.fin) {
+      var dentro;
+      if (!ej.repaso) {
+        var el = ej.eleg[i];
+        dentro = botonesOpcion(ej.ops[i], el);
+        if (el != null) dentro += '<p class="ej-fb" role="status"><b>' + (ej.res[i] ? 'Correcto.' : 'No era esa.') + '</b> ' + esc(p.por) + '</p><button type="button" class="btn on ej-btn" id="seguir">' + (faltan ? 'Siguiente eslabón' : 'Ver la cadena completa') + ' <kbd>Enter</kbd></button>';
+      } else if (!ej.visto) {
+        dentro = '<div class="campo"><label for="resp">Tu respuesta, en una frase</label><textarea id="resp" class="resp corta" placeholder="Escribe tu respuesta…">' + esc(ej.texto) + '</textarea></div><button type="button" class="btn on ej-btn" id="seguir">Ver respuesta <kbd>Enter</kbd></button>';
+      } else {
+        dentro = '<div class="tu-resp"><b>Tu respuesta</b><span>' + (ej.texto.trim() ? esc(ej.texto) : 'No escribiste nada.') + '</span></div><div class="ej-resp"><b>Respuesta</b><strong>' + esc(p.o[0]) + '</strong><span>' + esc(p.por) + '</span></div>' +
+          '<div class="ej-par"><button type="button" class="btn-sec" data-sabia="0">No la sabía <kbd>1</kbd></button><button type="button" class="btn on" data-sabia="1">La sabía <kbd>2</kbd></button></div>';
+      }
+      actual = '<section class="eslabon" aria-label="Eslabón actual"><span class="rotulo">Eslabón ' + (i + 1) + ' de ' + n + '</span><h2>' + esc(ej.preg[i]) + '</h2>' + dentro + '</section>' +
+        (faltan ? '<div class="faltan"><span aria-hidden="true">' + Array(faltan + 1).join('<i></i>') + '</span>' + (faltan === 1 ? 'Falta 1 eslabón' : 'Faltan ' + faltan + ' eslabones') + '</div>' : '');
+    } else {
+      actual = cierreEjercicio(ej.bien === ej.de, ej.bien === ej.de ? 'Armaste la cadena sin fallar.' : 'Acertaste ' + ej.bien + ' de ' + ej.de + ' eslabones. ' + (ej.de - ej.bien > 1 ? 'Repasa los que quedaron marcados.' : 'Repasa el que quedó marcado.')) +
+        '<button type="button" class="btn-borde ej-completo" id="decirlo">Decirlo completo</button>' + accionesEjercicio();
+    }
+    var html = barraSesion() + '<main class="ses ej-cad">' + chipsEjercicio(c) + '<div class="jurado"><span class="rotulo">Pregunta del jurado</span><h1>' + esc(c.p) + '</h1></div>' +
+      (hechos ? '<ol class="cadena' + (ej.fin ? ' completa' : '') + '">' + hechos + '</ol>' : '') + actual + '</main>';
+    pintar(html, 'sesion', function (e) {
+      var num = /^[1-9]$/.test(e.key) ? +e.key - 1 : -1;
+      if (ej.fin) { if (e.key === 'Enter') { e.preventDefault(); siguiente(); } else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); verReverso(); } return; }
+      if (ej.repaso) {
+        if (!ej.visto && e.key === 'Enter') { e.preventDefault(); revelar(); }
+        else if (ej.visto && (num === 0 || num === 1)) { e.preventDefault(); anotar(num === 1); }
+        return;
+      }
+      if (ej.eleg[i] == null) { if (num >= 0 && num < ej.ops[i].length) { e.preventDefault(); elegirEslabon(num); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') moverFoco(e); }
+      else if (e.key === 'Enter') { e.preventDefault(); avanzar(); }
+    }, titulo);
+    enlazarSalir();
+    function elegirEslabon(j) { if (ej.eleg[i] != null) return; ej.eleg[i] = j; ej.res[i] = ej.ops[i][j].ok; vistaSesion(); enfocar('seguir'); }
+    function revelar() { ej.visto = true; vistaSesion(); }
+    function anotar(si) { ej.res[i] = si; avanzar(); }
+    function avanzar() {
+      if (i + 1 < n) { ej.i++; ej.visto = false; ej.texto = ''; vistaSesion(); }
+      else {
+        ej.fin = true; ej.de = n - ej.ini; ej.bien = 0;
+        for (var j = ej.ini; j < n; j++) if (ej.res[j]) ej.bien++;
+        ej.resumen = ej.bien + ' de ' + ej.de + ' eslabones';
+        calificar(ej.bien === ej.de ? 3 : 1);
+        vistaSesion();
+      }
+      var s = app.querySelector(ej.fin ? '.jurado' : '.eslabon'); if (s) s.scrollIntoView({ block: ej.fin ? 'start' : 'nearest' });
+    }
+    app.querySelectorAll('[data-op]').forEach(function (b) { b.onclick = function () { elegirEslabon(+b.dataset.op); }; });
+    app.querySelectorAll('[data-sabia]').forEach(function (b) { b.onclick = function () { anotar(b.dataset.sabia === '1'); }; });
+    var sg = document.getElementById('seguir'); if (sg) sg.onclick = ej.repaso ? revelar : avanzar;
+    var ta = document.getElementById('resp');
+    if (ta) {
+      ta.focus({ preventScroll: true });
+      ta.oninput = function () { ej.texto = ta.value; };
+      ta.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); revelar(); } };
+    }
+    if (ej.fin) {
+      document.getElementById('decirlo').onclick = function () { ses.fase = 'explica'; vistaSesion(); window.scrollTo(0, 0); };
+      document.getElementById('ver-exp').onclick = verReverso; document.getElementById('siguiente').onclick = siguiente;
+    }
+  }
+
+  /* 11 · leer una figura: tocar, corregir y confirmar */
+  function vistaFigura(titulo) {
+    var c = ses.def, ej = ses.ej, m = ej.mod, s = ej.s, T = innerWidth > 760 ? { w: 620, h: 400 } : { w: 358, h: 270 };
+    var hay = s.sel != null, ok = s.fin && m.ok(s.sel);
+    var html = barraSesion() + '<main class="ses ej-var ej-fig">' + chipsEjercicio(c) + '<div class="ej-dos"><section class="ej-escena">' +
+      '<div class="figura' + (s.fin ? ' fija' : '') + '" id="figura" role="img" aria-label="' + esc(m.aria) + '" style="aspect-ratio:' + T.w + '/' + T.h + '">' + m.dibujar(T, s) + '</div><p class="ej-nota">' + esc(m.nota) + '</p></section>' +
+      '<section class="ej-pregunta"><h1 class="pregunta">' + esc(m.p) + '</h1><p class="ej-ctx">' + esc(m.ctx) + '</p>' +
+      '<div class="fig-ctl"><span class="ficha' + (hay && !s.fin ? ' on' : '') + '" role="status">' + esc(hay ? m.ficha(s.sel) : m.vacio) + '</span><span class="fig-bts">' +
+      (s.fin ? '' : '<button type="button" class="btn-suave cuad" id="ant" aria-label="Señal anterior">‹</button><button type="button" class="btn-suave cuad" id="sig" aria-label="Señal siguiente">›</button>') +
+      (m.zoom ? '<button type="button" class="btn-suave" id="zoom">' + m.zoom[s.zoom ? 1 : 0] + '</button>' : '') + '</span></div>' +
+      (s.fin ? cierreEjercicio(ok, m.linea(s.sel)) + accionesEjercicio()
+        : hay ? '<button type="button" class="btn on ej-btn" id="seguir">Confirmar <kbd>Enter</kbd></button>' : '<p class="ej-nota">Toca la figura. Puedes corregir antes de confirmar.</p>') +
+      '</section></div></main>';
+    pintar(html, 'sesion', function (e) {
+      if (!s.fin && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); mover(e.key === 'ArrowLeft' ? -1 : 1); }
+      else if (e.key === 'Enter' && s.fin) { e.preventDefault(); siguiente(); }
+      else if (e.key === 'Enter' && hay && !(e.target && /^(ant|sig|zoom)$/.test(e.target.id))) { e.preventDefault(); confirmar(); }
+      else if (s.fin && (e.key === 'e' || e.key === 'E')) { e.preventDefault(); verReverso(); }
+    }, titulo);
+    enlazarSalir();
+    function mover(n, foco) { s.sel = m.vecino(s, n); vistaSesion(); if (foco) document.getElementById(foco).focus({ preventScroll: true }); }
+    function confirmar() {
+      s.fin = true; var bien = m.ok(s.sel);
+      ej.resumen = m.ficha(s.sel) + (bien ? ' · correcta' : ' · no era esa');
+      calificar(bien ? 3 : 1); vistaSesion(); enfocar('siguiente');
+    }
+    if (!s.fin) {
+      document.getElementById('figura').onclick = function (e) {
+        var q = this.getBoundingClientRect(); s.sel = m.tocar(T, s, (e.clientX - q.left) / q.width * T.w, (e.clientY - q.top) / q.height * T.h); vistaSesion(); enfocar('seguir');
+      };
+      document.getElementById('ant').onclick = function () { mover(-1, 'ant'); };
+      document.getElementById('sig').onclick = function () { mover(1, 'sig'); };
+      var sg = document.getElementById('seguir'); if (sg) sg.onclick = confirmar;
+    } else { document.getElementById('ver-exp').onclick = verReverso; document.getElementById('siguiente').onclick = siguiente; }
+    var z = document.getElementById('zoom'); if (z) z.onclick = function () { s.zoom = !s.zoom; if (!s.fin && !m.cabe(s)) s.sel = null; vistaSesion(); };
+  }
+
+  /* 12 · cálculo por pasos: cada paso se revisa y el siguiente sigue con el valor correcto */
+  function numero(t) {
+    t = String(t == null ? '' : t).replace(/\s/g, '').replace('−', '-');
+    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+    return /^-?(\d+\.?\d*|\.\d+)$/.test(t) ? parseFloat(t) : NaN;
+  }
+  function revisarPaso(p, texto, unidad) {
+    var v = numero(texto), u = p.u.find(function (x) { return x[0] === unidad; }), igual = function (a, b) {
+      if (Math.abs(a - b) <= Math.abs(b) * 0.012) return true;
+      /* También vale el valor bien redondeado a dos cifras, como 1,5 en vez de 1,47. */
+      return a > 0 && Number(a.toPrecision(2)) === a && Math.abs(a - b) <= Math.pow(10, Math.floor(Math.log10(b)) - 1) * 0.5001;
+    };
+    if (u[1] && igual(v, p.x * u[1])) return { ok: true };
+    if (igual(v, p.x)) return { ok: false, msg: 'El número está bien, pero la unidad es ' + p.u[0][0] + '.' };
+    return { ok: false, msg: p.error(v) || 'Revisa la cuenta. Se usa ' + p.pista + '.' };
+  }
+  function vistaCalculo(titulo) {
+    var c = ses.def, ej = ses.ej, m = ej.mod, n = m.pasos.length, i = ej.i, fin = i >= n;
+    var bienDe = function (p) { return p.x.toFixed(p.d).replace('.', ',') + ' ' + p.u[0][0]; };
+    var pasos = m.pasos.map(function (p, k) {
+      var h = '<h2><span>Paso ' + (k + 1) + '</span> ' + esc(p.q) + '</h2>';
+      if (k > i) h += '<p class="ej-nota">Se abre al terminar el paso ' + k + '</p>';
+      else if (k < i) {
+        var r = ej.res[k], mio = esc(ej.val[k] + ' ' + ej.uni[k]);
+        h += '<div class="vals"><span class="val ' + (r.ok ? 'si' : 'no') + '">' + (r.ok ? I.check(15) : I.x(14)) + mio + '</span>' + (r.ok ? '' : '<span class="val era">' + I.check(14) + bienDe(p) + '</span>') + '</div>' +
+          (r.ok ? '' : '<p class="calc-msg">' + esc(r.msg) + '</p>' + (k < n - 1 ? '<p class="ej-nota">El paso ' + (k + 2) + ' sigue con ' + bienDe(p) + '.</p>' : ''));
+      } else {
+        h += '<label for="num">Número</label><input id="num" type="text" inputmode="decimal" autocomplete="off" placeholder="Escribe el número" value="' + esc(ej.val[k] || '') + '">' +
+          '<div class="unis" role="group" aria-label="Unidad">' + ej.unidades[k].map(function (u) { return '<button type="button" data-u="' + esc(u[0]) + '" aria-pressed="' + (ej.uni[k] === u[0]) + '">' + esc(u[0]) + '</button>'; }).join('') + '</div>' +
+          '<p class="calc-pista" id="pista"' + (ej.pista ? '' : ' hidden') + '>' + esc(mayus(p.pista)) + '</p><div class="calc-bts"><button type="button" class="btn-sec" id="ver-pista">' + (ej.pista ? 'Ocultar pista' : 'Pista') + '</button><button type="button" class="btn on" id="seguir">Comprobar paso <kbd>Enter</kbd></button></div>';
+      }
+      return '<section class="paso' + (k === i ? ' actual' : '') + '" aria-label="Paso ' + (k + 1) + '">' + h + '</section>';
+    }).join('');
+    var bien = ej.res.filter(function (r) { return r.ok; }).length, malo = -1;
+    ej.res.forEach(function (r, k) { if (!r.ok && malo < 0) malo = k; });
+    var html = barraSesion() + '<main class="ses ej-calc">' + chipsEjercicio(c) + '<h1 class="problema">' + esc(m.p) + '</h1>' +
+      '<dl class="datos">' + m.datos.map(function (d) { return '<div><dt>' + esc(d[0]) + '</dt><dd>' + esc(d[1]) + '</dd></div>'; }).join('') + '</dl>' + pasos +
+      (fin ? cierreEjercicio(bien === n, bien === n ? m.bien : bien + ' de ' + n + ' pasos bien. En el paso ' + (malo + 1) + ', ' + ej.res[malo].msg.charAt(0).toLowerCase() + ej.res[malo].msg.slice(1) + ' El resultado es ' + m.final + '.') + accionesEjercicio() : '') + '</main>';
+    pintar(html, 'sesion', function (e) {
+      if (fin) { if (e.key === 'Enter') { e.preventDefault(); siguiente(); } else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); verReverso(); } }
+    }, titulo);
+    enlazarSalir();
+    if (fin) { document.getElementById('ver-exp').onclick = verReverso; document.getElementById('siguiente').onclick = siguiente; return; }
+    var inp = document.getElementById('num'), bt = document.getElementById('seguir');
+    function listo() { bt.disabled = isNaN(numero(inp.value)) || !ej.uni[i]; }
+    function comprobarPaso() {
+      if (bt.disabled) { var u = app.querySelector('[data-u]'); if (!isNaN(numero(inp.value)) && u) u.focus(); return; }
+      ej.val[i] = inp.value.trim(); ej.res[i] = revisarPaso(m.pasos[i], ej.val[i], ej.uni[i]); ej.i++; ej.pista = false;
+      var acaba = ej.i >= n;
+      if (acaba) { var b = ej.res.filter(function (r) { return r.ok; }).length; ej.resumen = b + ' de ' + n + ' pasos bien'; calificar(b === n ? 3 : 1); }
+      vistaSesion();
+      if (acaba) { enfocar('siguiente'); return; }
+      if (innerWidth > 760) enfocar('num'); else { var s = app.querySelectorAll('.paso')[ej.i - 1]; window.scrollTo(0, s.getBoundingClientRect().top + scrollY - 80); }
+    }
+    inp.oninput = function () { ej.val[i] = inp.value; listo(); };
+    inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); comprobarPaso(); } };
+    app.querySelectorAll('[data-u]').forEach(function (b) { b.onclick = function () { ej.uni[i] = b.dataset.u; app.querySelectorAll('[data-u]').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); listo(); }; });
+    document.getElementById('ver-pista').onclick = function () { ej.pista = !ej.pista; document.getElementById('pista').hidden = !ej.pista; this.textContent = ej.pista ? 'Ocultar pista' : 'Pista'; };
+    bt.onclick = comprobarPaso; listo();
+    if (i === 0 && innerWidth > 760) inp.focus({ preventScroll: true });
+  }
+
+  /* Vuelve a dibujar sin perder el foco del teclado. Cada control lleva una clave en data-f. */
+  function repintar(clave) {
+    vistaSesion();
+    var el = clave && app.querySelector('[data-f="' + clave + '"]:not([disabled])');
+    if (el) el.focus({ preventScroll: true });
+  }
+  function terminarEjercicio(bien, resumen) {
+    ses.ej.resumen = resumen; calificar(bien ? 3 : 1); vistaSesion(); window.scrollTo(0, 0);
+    document.getElementById('siguiente').focus({ preventScroll: true });
+  }
+  function enlazarCierre() { document.getElementById('ver-exp').onclick = verReverso; document.getElementById('siguiente').onclick = siguiente; }
+  function teclasCierre(e) {
+    if (e.key === 'Enter') { e.preventDefault(); siguiente(); } else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); verReverso(); }
+  }
+  function minus(t) { return t.charAt(0).toLowerCase() + t.slice(1); }
+
+  /* 13 · diagnóstico: medir, tachar causas y defender una con su prueba */
+  var MEDICIONES = 3;
+  function juzgarPrueba(v, usadas, causa, prueba) {
+    var bien = causa === v.verdad, m = v.mide[prueba];
+    if (prueba === 'descarte') {
+      var fuera = usadas.map(function (i) { return v.mide[i]; }).filter(function (x) { return x[2] === 'descarta'; }).map(function (x) { return x[3]; });
+      var todas = Object.keys(v.causas).every(function (k) { return k === causa || fuera.indexOf(k) >= 0; });
+      return { ok: bien && todas, t: todas ? 'Descartaste las otras causas con mediciones.' : 'Todavía queda una causa sin descartar con una medición.' };
+    }
+    var senala = m[2] === 'señala' && m[3] === causa;
+    return { ok: bien && senala, t: senala ? m[0] + ' la respalda. ' + m[1] + '.' : m[2] === 'descarta' ? m[0] + ' no prueba tu causa. Solo descarta «' + v.causas[m[3]] + '».' : m[0] + ' señala otra causa, «' + v.causas[m[3]] + '».' };
+  }
+  function vistaDiagnostico(titulo) {
+    var c = ses.def, ej = ses.ej, v = ej.v, fin = ej.modo === 'fin', quedan = MEDICIONES - ej.usadas.length, i, puntos = '';
+    for (i = 0; i < MEDICIONES; i++) puntos += '<i class="' + (i < ej.usadas.length ? 'on' : '') + '"></i>';
+    var caso = '<div class="dg-caso"><div><span class="rotulo">Caso</span><h1>' + esc(v.caso) + '</h1><p><span aria-hidden="true">' + puntos + '</span>' +
+      (quedan === 0 ? 'Ya usaste las ' + MEDICIONES + ' mediciones' : quedan === 1 ? 'Te queda 1 medición' : 'Te quedan ' + quedan + ' mediciones') + '</p></div></div>';
+    var medido = function (signif) {
+      return '<section><h2>' + (signif ? 'Lo que mostró cada medición' : 'Lo que mediste') + '</h2>' + ej.usadas.map(function (k) {
+        var m = v.mide[k];
+        return '<div class="dg-dato"><b>' + esc(m[0]) + '</b><span>' + esc(m[1]) + '</span>' + (signif ? '<em class="' + (m[2] === 'señala' ? 'si' : '') + '">' + mayus(m[2]) + ' «' + esc(v.causas[m[3]]) + '»</em>' : '') + '</div>';
+      }).join('') + '</section>';
+    };
+    var opcion = function (grupo, id, t, sub, on) {
+      return '<button type="button" class="dg-op" data-' + grupo + '="' + id + '" data-f="' + grupo + id + '" aria-pressed="' + on + '"><i aria-hidden="true"></i><span>' + esc(t) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></button>';
+    };
+    var cuerpo, bien = false, jp;
+    if (ej.modo === 'mide') {
+      cuerpo = '<section><h2>Mide para averiguar</h2>' + ej.mide.map(function (k) {
+        var m = v.mide[k];
+        if (ej.usadas.indexOf(k) >= 0) return '<div class="dg-dato usada" tabindex="-1" data-f="m' + k + '"><b>' + I.check(13) + esc(m[0]) + '</b><span>' + esc(m[1]) + '</span></div>';
+        return '<button type="button" class="dg-medir" data-mide="' + k + '"' + (quedan ? '' : ' disabled') + '><span>' + esc(m[0]) + '</span><b>' + (quedan ? 'Medir' : 'Sin mediciones') + '</b></button>';
+      }).join('') + '</section><section><h2>Causas posibles</h2>' + ej.causas.map(function (k) {
+        var t = ej.tachadas.indexOf(k) >= 0;
+        return '<div class="dg-causa' + (t ? ' tachada' : '') + '"><span>' + esc(v.causas[k]) + '</span>' + (t ? '<small>Descartada</small>' : '') + '<button type="button" data-tacha="' + k + '" data-f="t' + k + '" aria-label="' + (t ? 'Recuperar ' : 'Descartar ') + esc(v.causas[k]) + '">' + (t ? 'Recuperar' : 'Descartar') + '</button></div>';
+      }).join('') + '<button type="button" class="btn on" id="dar" data-f="dar"' + (ej.usadas.length ? '' : ' disabled') + '>Dar diagnóstico</button><p class="ej-nota">' + (ej.usadas.length ? 'Elige una causa y la medición que la prueba.' : 'Mide al menos una vez para dar el diagnóstico.') + '</p></section>';
+    } else if (ej.modo === 'elige') {
+      cuerpo = medido(false) + '<section><h2>1 · ¿Cuál es la causa?</h2><div class="dg-ops" role="group" aria-label="Causa">' + ej.causas.filter(function (k) { return ej.tachadas.indexOf(k) < 0; }).map(function (k) { return opcion('causa', k, v.causas[k], '', ej.causa === k); }).join('') + '</div>' +
+        (ej.tachadas.length ? '<p class="ej-nota">Las causas que tachaste no aparecen. Vuelve para recuperarlas.</p>' : '') +
+        '<h2>2 · ¿Qué medición la prueba?</h2><div class="dg-ops" role="group" aria-label="Medición que la prueba">' + ej.usadas.map(function (k) { return opcion('prueba', k, v.mide[k][0], v.mide[k][1], ej.prueba === k); }).join('') + opcion('prueba', 'descarte', 'Las otras causas quedaron descartadas', 'Por descarte', ej.prueba === 'descarte') + '</div>' +
+        '<div class="calc-bts"><button type="button" class="btn-sec" id="volver">Volver</button><button type="button" class="btn on" id="confirmar" data-f="conf"' + (ej.causa != null && ej.prueba != null ? '' : ' disabled') + '>Confirmar diagnóstico</button></div></section>';
+    } else {
+      bien = ej.causa === v.verdad; jp = juzgarPrueba(v, ej.usadas, ej.causa, ej.prueba);
+      var nota = function (ok, r, t) { return '<div class="dg-nota ' + (ok ? 'si' : 'no') + '">' + (ok ? I.check(16) : I.x(15)) + '<div><span class="rotulo">' + r + '</span><p>' + esc(t) + '</p></div></div>'; };
+      cuerpo = '<section class="dg-fin">' + nota(bien, 'Causa', bien ? v.causas[v.verdad] : 'Elegiste «' + v.causas[ej.causa] + '». La causa es «' + v.causas[v.verdad] + '».') + nota(jp.ok, 'Prueba', jp.t) +
+        cierreEjercicio(bien && jp.ok, (bien && !jp.ok ? 'La causa es correcta, pero eso no la prueba. ' : '') + v.por) + accionesEjercicio() + '</section>' + medido(true);
+    }
+    pintar(barraSesion() + '<main class="ses ej-diag m-' + ej.modo + '">' + chipsEjercicio(c) + caso + '<div class="dg-dos">' + cuerpo + '</div></main>', 'sesion', function (e) { if (fin) teclasCierre(e); }, titulo);
+    enlazarSalir();
+    if (fin) { enlazarCierre(); return; }
+    var cada = function (sel, fn) { app.querySelectorAll('[data-' + sel + ']').forEach(function (x) { x.onclick = function () { fn(x.dataset[sel]); }; }); };
+    cada('mide', function (k) { ej.usadas.push(+k); repintar('m' + k); });
+    cada('tacha', function (k) {
+      var j = ej.tachadas.indexOf(k); if (j >= 0) ej.tachadas.splice(j, 1); else { ej.tachadas.push(k); if (ej.causa === k) ej.causa = null; }
+      repintar('t' + k);
+    });
+    cada('causa', function (k) { ej.causa = k; repintar('causa' + k); });
+    cada('prueba', function (k) { ej.prueba = k === 'descarte' ? k : +k; repintar('prueba' + k); });
+    var clic = function (id, fn) { var x = document.getElementById(id); if (x) x.onclick = fn; };
+    clic('dar', function () { ej.modo = 'elige'; vistaSesion(); window.scrollTo(0, 0); });
+    clic('volver', function () { ej.modo = 'mide'; vistaSesion(); window.scrollTo(0, 0); });
+    clic('confirmar', function () {
+      var a = ej.causa === v.verdad, q = juzgarPrueba(v, ej.usadas, ej.causa, ej.prueba).ok;
+      ej.modo = 'fin'; terminarEjercicio(a && q, a && q ? 'Causa y prueba correctas' : a ? 'Causa correcta, pero la prueba no' : 'No era esa causa');
+    });
+  }
+
+  /* 14 · clasificar: tocar una ficha y luego su caja. En PC también se arrastra. */
+  function vistaClasificar(titulo) {
+    var c = ses.def, ej = ses.ej, v = ej.v, fin = ej.fin, total = ej.fichas.length;
+    var puestas = Object.keys(ej.en).length, marcada = ej.sel != null && !fin, bien = 0;
+    ej.fichas.forEach(function (x, k) { if (ej.en[k] === x[1]) bien++; });
+    var cajas = '<div class="cl-cajas n' + v.cajas.length + '">' + v.cajas.map(function (n, q) {
+      var partes = /^(\d+) (.*)$/.exec(n);
+      var dentro = ej.fichas.map(function (x, k) {
+        if (ej.en[k] !== q) return '';
+        if (!fin) return '<button type="button" class="cl-en" data-saca="' + k + '" data-f="s' + k + '" draggable="true" aria-label="Sacar ' + esc(x[0]) + '">' + esc(x[0]) + '</button>';
+        return x[1] === q ? '<span class="cl-en si">' + I.check(13) + '<span>' + esc(x[0]) + '</span></span>' : '<span class="cl-en no">' + I.x(12) + '<span>' + esc(x[0]) + '<small>va en ' + esc(v.cajas[x[1]].replace(/^\d+ /, '')) + '</small></span></span>';
+      }).join('');
+      return '<div class="cl-caja" data-caja="' + q + '"><button type="button" class="cl-cab" data-pon="' + q + '" data-f="c' + q + '"' + (marcada ? '' : ' disabled') + '><b>' + (partes ? '<i>' + partes[1] + '</i> ' + esc(partes[2]) : esc(n)) + '</b>' + (fin ? '' : '<small>' + (marcada ? 'Toca aquí' : dentro ? '' : 'Vacía') + '</small>') + '</button><div>' + dentro + '</div></div>';
+    }).join('') + '</div>';
+    var estado = marcada ? 'Elegiste ' + ej.fichas[ej.sel][0] + '. Ahora toca su caja.' : puestas === total ? 'Todas ubicadas. Toca una ficha de una caja para sacarla.' : 'Toca una ficha y luego su caja.';
+    var malas = ej.fichas.filter(function (x, k) { return ej.en[k] !== x[1]; });
+    var linea = (malas.length ? bien + ' de ' + total + ' bien. ' : '') + v.por;
+    var html = barraSesion() + '<main class="ses ej-clas' + (fin ? ' fin' : marcada ? ' marcada' : '') + '">' + chipsEjercicio(c) + '<h1 class="pregunta">' + esc(v.p) + '</h1>' +
+      (fin ? cajas + cierreEjercicio(!malas.length, linea) + accionesEjercicio()
+        : '<div class="cl-est"><span role="status">' + esc(estado) + '</span><span>' + puestas + ' de ' + total + '</span></div><div class="cl-fichas">' + ej.fichas.map(function (x, k) {
+            return ej.en[k] != null ? '' : '<button type="button" class="cl-ficha" data-ficha="' + k + '" data-f="f' + k + '" draggable="true" aria-pressed="' + (ej.sel === k) + '">' + esc(x[0]) + '</button>';
+          }).join('') + '</div><div class="cl-pie">' + cajas + (puestas === total ? '<button type="button" class="btn on" id="seguir" data-f="cal">Calificar</button>' : '') + '</div>') + '</main>';
+    pintar(html, 'sesion', function (e) {
+      if (fin) return teclasCierre(e);
+      if (marcada && /^[1-9]$/.test(e.key) && +e.key <= v.cajas.length) { e.preventDefault(); poner(ej.sel, +e.key - 1); }
+      else if (e.key === 'Escape' && marcada) { e.preventDefault(); ej.sel = null; repintar(); }
+    }, titulo);
+    enlazarSalir();
+    if (fin) { enlazarCierre(); return; }
+    function poner(k, q) {
+      ej.en[k] = q; ej.sel = null;
+      var sig = ej.fichas.findIndex(function (x, j) { return ej.en[j] == null; });
+      repintar(sig >= 0 ? 'f' + sig : 'cal');
+    }
+    app.querySelectorAll('[data-ficha]').forEach(function (x) { x.onclick = function () { var k = +x.dataset.ficha; ej.sel = ej.sel === k ? null : k; repintar('f' + k); }; });
+    app.querySelectorAll('[data-saca]').forEach(function (x) { x.onclick = function () { var k = +x.dataset.saca; if (marcada) return poner(ej.sel, ej.en[k]); delete ej.en[k]; ej.sel = k; repintar('f' + k); }; });
+    app.querySelectorAll('[draggable]').forEach(function (x) { x.ondragstart = function (e) { e.dataTransfer.setData('text/plain', x.dataset.ficha || x.dataset.saca); }; });
+    app.querySelectorAll('[data-caja]').forEach(function (x) {
+      // toda la caja recibe el toque, no solo su título
+      x.onclick = function (e) { if (marcada && !e.target.closest('[data-saca]')) poner(ej.sel, +x.dataset.caja); };
+      x.ondragover = function (e) { e.preventDefault(); };
+      x.ondrop = function (e) { e.preventDefault(); var k = parseInt(e.dataTransfer.getData('text/plain'), 10); if (ej.fichas[k]) poner(k, +x.dataset.caja); };
+    });
+    var sg = document.getElementById('seguir');
+    if (sg) sg.onclick = function () { ej.fin = true; terminarEjercicio(!malas.length, bien + ' de ' + total + ' en su caja'); };
+  }
+
+  /* 15 · ordenar pasos: se tocan en orden. En PC también se arrastran o se mueven con flechas. */
+  function vistaOrden(titulo) {
+    var c = ses.def, ej = ses.ej, o = ej.orden, n = c.orden.length, fin = ej.fin;
+    var mal = o.filter(function (x, k) { return x !== k; }).length, cuerpo;
+    if (fin) {
+      var linea = c.porque;
+      if (mal) {
+        // la primera pareja vecina que quedó al revés
+        var k = 0; while (k < n - 1 && o[k] < o[k + 1]) k++;
+        linea = (n - mal) + ' de ' + n + ' en su lugar. «' + c.orden[o[k + 1]] + '» va antes de «' + minus(c.orden[o[k]]) + '». ' + c.porque;
+      }
+      cuerpo = '<section><ol class="or-lista" aria-label="Tu orden calificado">' + o.map(function (x, k) {
+        return '<li><i>' + (k + 1) + '</i><span>' + esc(c.orden[x]) + '</span>' + (x === k ? '<b class="si">' + I.check(13) + 'Bien</b>' : '<b class="no">' + I.x(12) + 'Va en el lugar ' + (x + 1) + '</b>') + '</li>';
+      }).join('') + '</ol></section><section>' + cierreEjercicio(!mal, linea) + accionesEjercicio() + '</section>';
+    } else {
+      cuerpo = '<section><p class="or-est" role="status">' + (o.length === n ? 'Los ' + n + ' pasos tienen número.' : 'Toca los pasos en el orden en que se hacen. Llevas ' + o.length + ' de ' + n + '.') + '</p><div class="or-lista">' + ej.lista.map(function (x) {
+        var k = o.indexOf(x);
+        return '<button type="button" data-paso="' + x + '" data-f="p' + x + '" class="' + (k >= 0 ? 'on' : '') + '" aria-label="' + esc(c.orden[x]) + (k >= 0 ? ', lugar ' + (k + 1) + '. Tocar para quitarlo' : ', sin número') + '"><i>' + (k >= 0 ? k + 1 : '') + '</i><span>' + esc(c.orden[x]) + '</span></button>';
+      }).join('') + '</div><div class="calc-bts">' + (o.length ? '<button type="button" class="btn-sec" id="reinicia">Empezar de nuevo</button>' : '') + (o.length === n ? '<button type="button" class="btn on" id="seguir" data-f="cal">Comprobar orden</button>' : '') + '</div></section>' +
+        '<section class="or-tuyo"><h2>Tu orden</h2><ol>' + c.orden.map(function (y, k) {
+          var x = o[k];
+          return '<li data-lugar="' + k + '"><i>' + (k + 1) + '</i>' + (x == null ? '<span class="vacio">Vacío</span>' : '<div draggable="true" data-arr="' + k + '"><span>' + esc(c.orden[x]) + '</span>' +
+            '<button type="button" data-mueve="' + k + ',-1" data-f="u' + x + '" aria-label="Subir ' + esc(c.orden[x]) + '"' + (k ? '' : ' disabled') + '>↑</button><button type="button" data-mueve="' + k + ',1" data-f="d' + x + '" aria-label="Bajar ' + esc(c.orden[x]) + '"' + (k < o.length - 1 ? '' : ' disabled') + '>↓</button></div>') + '</li>';
+        }).join('') + '</ol></section>';
+    }
+    pintar(barraSesion() + '<main class="ses ej-orden' + (fin ? ' fin' : '') + '">' + chipsEjercicio(c) + '<h1 class="pregunta">' + esc(c.p) + '</h1><div class="dg-dos">' + cuerpo + '</div></main>', 'sesion', function (e) { if (fin) teclasCierre(e); }, titulo);
+    enlazarSalir();
+    if (fin) { enlazarCierre(); return; }
+    app.querySelectorAll('[data-paso]').forEach(function (x) { x.onclick = function () {
+      var p = +x.dataset.paso, k = o.indexOf(p); if (k >= 0) o.splice(k, 1); else o.push(p);
+      repintar(o.length === n && innerWidth > 760 ? 'cal' : 'p' + p);
+    }; });
+    app.querySelectorAll('[data-mueve]').forEach(function (x) { x.onclick = function () {
+      var q = x.dataset.mueve.split(','), k = +q[0], d = +q[1], p = o[k]; o[k] = o[k + d]; o[k + d] = p; repintar((d < 0 ? 'u' : 'd') + p);
+    }; });
+    app.querySelectorAll('[data-arr]').forEach(function (x) { x.ondragstart = function (e) { e.dataTransfer.setData('text/plain', x.dataset.arr); }; });
+    app.querySelectorAll('[data-lugar]').forEach(function (x) {
+      x.ondragover = function (e) { e.preventDefault(); };
+      x.ondrop = function (e) { e.preventDefault(); var de = parseInt(e.dataTransfer.getData('text/plain'), 10); if (o[de] == null) return; var p = o.splice(de, 1)[0]; o.splice(Math.min(+x.dataset.lugar, o.length), 0, p); repintar(); };
+    });
+    var re = document.getElementById('reinicia'); if (re) re.onclick = function () { ej.orden = []; repintar('p' + ej.lista[0]); };
+    var sg = document.getElementById('seguir'); if (sg) sg.onclick = function () { ej.fin = true; terminarEjercicio(!mal, (n - mal) + ' de ' + n + ' pasos en su lugar'); };
+  }
+
+  /* Figura por pasos, dentro del reverso */
+  function figuraPasos(id, k) {
+    var g = R.figuras[id], p = g.pasos[k], n = g.pasos.length;
+    return '<b class="fp-t">' + esc(g.titulo) + '</b><div class="fp-dib" id="fp-dib">' + g.dibujar(k) + '</div><div class="fp-cab"><span><span class="rotulo">' + esc(g.contador) + '</span> <strong>' + p[0] + '</strong></span><span class="ej-nota">Paso ' + (k + 1) + ' de ' + n + '</span></div>' +
+      '<p role="status">' + esc(p[1]) + '</p><div class="ej-par"><button type="button" class="btn-sec" id="fp-a"' + (k ? '' : ' disabled') + '>Atrás</button><button type="button" class="btn-sec" id="fp-s"' + (k < n - 1 ? '' : ' disabled') + '>Siguiente paso</button></div><p class="ej-nota">' + esc(g.nota) + '</p>';
+  }
+  function enlazarFigura(id) {
+    var caja = document.getElementById('fig-pasos'); if (!caja) return;
+    var k = 0, n = R.figuras[id].pasos.length;
+    function ir(x, foco) {
+      k = Math.max(0, Math.min(n - 1, x)); caja.innerHTML = figuraPasos(id, k);
+      document.getElementById('fp-a').onclick = function () { ir(k - 1, 'fp-a'); }; document.getElementById('fp-s').onclick = function () { ir(k + 1, 'fp-s'); };
+      document.getElementById('fp-dib').onclick = function () { ir(k + 1); };
+      if (foco) { var b = document.getElementById(foco); (b.disabled ? document.getElementById(foco === 'fp-a' ? 'fp-s' : 'fp-a') : b).focus({ preventScroll: true }); }
+    }
+    ir(0);
   }
 
   /* ════════ Tarjetas de imagen, audio y mapa ════════ */
@@ -799,7 +1310,9 @@
   function vistaReverso(titulo) {
     var c = ses.def, mc = ses.modo === 'mc';
     var t = M.mazo(c.mazo).temas.find(function (x) { return x.id === c.tema; });
-    var tuya = mc
+    var tuya = ses.modo === 'ej'
+      ? '<div class="tu-resp"><b>Tu resultado</b><span>' + esc(ses.ej.resumen) + '</span></div>'
+      : mc
       ? '<div class="tu-resp"><b>Tu respuesta</b><span>' + esc(ses.opciones[ses.elegida].txt) + (ses.opciones[ses.elegida].ok ? ' · correcta' : ' · no era esa') + '</span></div>'
       : '<div class="tu-resp"><b>Tu respuesta</b><span>' + (ses.resp ? esc(ses.resp) : '<em>No me acordé</em>') + '</span></div>';
     var botones;
@@ -814,11 +1327,12 @@
     }
     var html = barraSesion() + '<main class="ses rev">' +
       '<div style="display:flex;flex-direction:column;gap:10px"><span class="chip" style="align-self:flex-start">' + esc(t.nombre) + '</span><p class="preg-chica">' + esc(c.p) + '</p></div>' + tuya +
-      '<article class="caja reverso"><h1>' + esc(c.r) + '</h1><ul>' + c.v.map(function (v) { return '<li>' + negrita(v) + '</li>'; }).join('') + '</ul>' +
+      '<article class="caja reverso"><h1>' + esc(c.r) + '</h1>' + (c.fig ? '<div class="fig-pasos" id="fig-pasos"></div>' : '') + '<ul>' + c.v.map(function (v) { return '<li>' + negrita(v) + '</li>'; }).join('') + '</ul>' +
       '<div class="error-comun"><b>Error común</b><span>' + esc(c.e) + '</span></div><span class="fuente">' + esc(c.f) + '</span></article>' +
       botones + '<button type="button" class="enlace centro" id="explicalo">Explícalo con tus palabras <kbd>E</kbd></button></main>';
     pintar(html, 'sesion', function (e) {
       if (e.key === 'e' || e.key === 'E') { e.preventDefault(); ses.fase = 'explica'; vistaSesion(); return; }
+      if (e.target && /^fp-/.test(e.target.id) && e.key === 'Enter') return;
       if (mc || ses.calificada) { if (e.key === 'Enter') { e.preventDefault(); siguiente(); } return; }
       var mapa = { '1': 1, '2': 3, '3': 4 };
       if (mapa[e.key]) { e.preventDefault(); notaYSeguir(mapa[e.key]); }
@@ -826,6 +1340,7 @@
     enlazarSalir();
     document.getElementById('explicalo').onclick = function () { ses.fase = 'explica'; vistaSesion(); };
     var sg = document.getElementById('siguiente'); if (sg) { sg.onclick = siguiente; }
+    if (c.fig) enlazarFigura(c.fig);
     app.querySelectorAll('[data-g]').forEach(function (b) { b.onclick = function () { notaYSeguir(+b.dataset.g); }; });
     window.scrollTo(0, 0);
   }
@@ -1053,7 +1568,7 @@
     if (dialogoAbierto) { if (e.key === 'Escape') { e.preventDefault(); cerrarDialogo(); } return; }
     if (e.altKey) return;
     var t = e.target, escribiendo = t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT');
-    if (escribiendo && !(e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey)))) return;
+    if (escribiendo && !(t.type === 'range' && !/^Arrow|^Home$|^End$|^Page/.test(e.key)) && !(e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey)))) return;
     if ((e.ctrlKey || e.metaKey) && e.key !== 'Enter') return;
     if (teclas) teclas(e);
   });
