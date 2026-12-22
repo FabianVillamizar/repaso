@@ -384,7 +384,7 @@
     if (s.def.audio !== audioSrc) pararAudio();
     ses.fase = 'pregunta';
     ses.resp = '';
-    ses.elegida = null;
+    ses.elegida = null; ses.verOps = false;
     ses.t0 = Date.now();
     ses.calificada = false;
     ses.exp = { texto: '', enviada: false };
@@ -427,6 +427,7 @@
   /* 4 · opción múltiple */
   function vistaOpcion(titulo) {
     var c = ses.def, resp = ses.elegida != null;
+    if (M.mazo(c.mazo).abierta && !resp && !ses.verOps) return vistaPrimero(titulo);
     var ops = ses.opciones.map(function (o, i) {
       var cls = '', marca = '';
       if (resp) {
@@ -438,6 +439,7 @@
     }).join('');
     var acierto = resp && ses.opciones[ses.elegida].ok;
     var html = barraSesion() + '<main class="ses">' + chipsTarjeta(c) + '<h1 class="pregunta">' + esc(c.p) + '</h1>' +
+      (ses.verOps && ses.resp ? '<div class="tu-resp"><b>Lo que respondiste</b><span>' + esc(ses.resp) + '</span></div>' : '') +
       '<div class="opciones" role="group" aria-label="Opciones">' + ops + '</div>' +
       (resp ? '<div class="retro" role="status"><b>' + (acierto ? 'Correcto.' : 'No era esa.') + '</b><span>' + esc(c.r) + '</span></div>' +
         '<div class="acciones"><button type="button" class="btn-sec" id="ver-exp">Ver explicación <kbd>E</kbd></button><button type="button" class="btn on" id="siguiente">Siguiente <kbd>Enter</kbd></button></div>' : '') +
@@ -455,6 +457,25 @@
       document.getElementById('siguiente').onclick = siguiente;
       document.getElementById('siguiente').focus();
     }
+  }
+  /* 4b · en los mazos con `abierta`, la pregunta sale primero sola para responder de memoria */
+  function vistaPrimero(titulo) {
+    var c = ses.def;
+    var html = barraSesion() + '<main class="ses">' + chipsTarjeta(c) + '<h1 class="pregunta">' + esc(c.p) + '</h1>' +
+      '<div class="campo"><label for="resp">Respóndela en voz alta o escríbela antes de ver las opciones</label><textarea id="resp" class="resp" placeholder="Escribir es opcional…">' + esc(ses.resp || '') + '</textarea></div>' +
+      '<div class="acciones" style="justify-content:flex-end"><button type="button" class="btn on" id="ver-ops">Ver opciones <kbd>Enter</kbd></button></div></main>';
+    pintar(html, 'sesion', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.repeat && !(e.target && e.target.id === 'salir')) { e.preventDefault(); verOpciones(); }
+    }, titulo);
+    enlazarSalir();
+    var ta = document.getElementById('resp');
+    ta.oninput = function () { ses.resp = ta.value; };
+    document.getElementById('ver-ops').onclick = verOpciones;
+  }
+  function verOpciones() {
+    ses.resp = document.getElementById('resp').value.trim(); ses.verOps = true; vistaSesion();
+    // el foco va al grupo y no a una opción, para que un Enter sostenido no responda solo
+    var g = app.querySelector('.opciones'); if (g) { g.tabIndex = -1; g.style.outline = 'none'; g.focus({ preventScroll: true }); }
   }
   function elegir(i) {
     if (ses.elegida != null) return;
