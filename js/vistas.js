@@ -883,7 +883,7 @@
     var dice = c.v.slice(0, 2).map(plano).join(' ');
     var reconoce = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
     var html = '<div class="exp-barra"><button type="button" class="enlace gris" id="volver" style="text-decoration:none">' + I.atras + 'Volver a la tarjeta <kbd>Esc</kbd></button><span class="cuenta" style="margin-left:auto">' + (ses.i + 1) + ' de ' + ses.cola.length + '</span></div>' +
-      '<main class="exp"><div style="display:flex;flex-direction:column;gap:8px"><h1>Explícalo con tus palabras</h1><p style="font-size:16px;color:#3B3F3A">Explícaselo a alguien que no sabe contabilidad. 2 o 3 frases.</p></div>' +
+      '<main class="exp"><div style="display:flex;flex-direction:column;gap:8px"><h1>Explícalo con tus palabras</h1><p style="font-size:16px;color:#3B3F3A">Explícaselo a alguien que no sabe del tema. 2 o 3 frases.</p></div>' +
       '<div class="dos"><section><label class="rot" for="exp">Tu explicación</label><div class="exp-campo"><textarea id="exp" placeholder="Escribe o dicta tu explicación…">' + esc(ex.texto) + '</textarea>' +
       '<div class="pie">' + (reconoce ? '<button type="button" class="dictar" id="dictar" aria-label="Dictar con el micrófono">' + I.micro + '<span id="txt-dictar">Dictar</span> <kbd>M</kbd></button>' : '<span></span>') + '<span class="suave" style="font-size:12px">' + (ex.enviada ? 'Enviada' : '') + '</span></div></div></section>' +
       '<section><span class="rot">Lo que dice la tarjeta</span><div class="dice">' + (ex.enviada ? '<span class="r">' + esc(c.r) + '</span><span class="v">' + esc(dice) + '</span>' : '<span class="v">Aparece cuando envíes tu explicación, para que no la copies.</span>') + '</div></section></div>' +
